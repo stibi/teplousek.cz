@@ -1,0 +1,26 @@
+// Cloudflare Workers: statický web z dist/ a před ním malý Worker (worker/index.ts),
+// který hlídá přístup, dokud web není veřejný. Nasazuje .github/workflows/website.yml;
+// nastavení a tokeny: infra/README.md.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "teplousek-cz-website",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Každý požadavek jde nejdřív přes bránu, i ten na statický soubor.
+    "run_worker_first": true,
+    "not_found_handling": "404-page",
+    "html_handling": "force-trailing-slash"
+  },
+  "vars": {
+    // "private": dovnitř jen s klíčem ze secretu ACCESS_KEYS (odkaz ?klic=…).
+    // "public": web je otevřený všem. Změna = spuštění pro veřejnost.
+    "ACCESS_MODE": "private"
+  },
+  // Jediná adresa je vlastní doména; žádné *.workers.dev ani náhledové adresy.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "teplousek.cz", "custom_domain": true }]
+}
