@@ -1,0 +1,150 @@
+---
+import Base from '../../layouts/Base.astro';
+import { RULES, substanceById } from '../../lib/domain/data.ts';
+import { formatNumber } from '../../lib/domain/dose.ts';
+
+const para = substanceById('paracetamol');
+const ibu = substanceById('ibuprofen');
+const n = (v: number) => formatNumber(v);
+---
+
+<Base
+  title="Jak správně dávkovat léky proti horečce dětem"
+  description="Proč dávkovat paracetamol a ibuprofen podle hmotnosti dítěte, jak léky odměřovat a podávat a kdy jít k lékaři."
+>
+  <h1>Jak správně dávkovat léky proti horečce</h1>
+  <p class="lead">
+    Stručný přehled toho, jak dětem podávat paracetamol a ibuprofen, aby dávka zabrala a přitom
+    byla bezpečná.
+  </p>
+
+  <h2>Dávka se počítá podle hmotnosti</h2>
+  <p>
+    Dvě stejně staré děti se mohou v hmotnosti lišit o mnoho kilogramů. Tabulka podle věku pak
+    těžšímu dítěti přisoudí dávku, která je na spodní hranici účinnosti, nebo pod ní. Týká se to
+    hlavně ibuprofenu: věková tabulka v příbalovém letáku dává například desetikilovému dítěti
+    50 mg, tedy 5 mg na kilogram – nejnižší dávku z rozmezí, které uvádí tentýž leták.
+  </p>
+  <p>Správná jednotlivá dávka se proto počítá z hmotnosti:</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th></th><th>Paracetamol</th><th>Ibuprofen</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>Jedna dávka</th>
+          <td>{n(para.doseMgPerKg.min)}–{n(para.doseMgPerKg.max)} mg/kg</td>
+          <td>{n(ibu.doseMgPerKg.min)}–{n(ibu.doseMgPerKg.max)} mg/kg</td>
+        </tr>
+        <tr>
+          <th>Odstup mezi dávkami</th>
+          <td>nejméně {para.minIntervalHours} hodin</td>
+          <td>nejméně {ibu.minIntervalHours} hodin</td>
+        </tr>
+        <tr>
+          <th>Dávek za 24 hodin</th>
+          <td>nejvýše {para.maxDosesPerDay}</td>
+          <td>nejvýše {ibu.maxDosesPerDay}</td>
+        </tr>
+        <tr>
+          <th>Denní maximum</th>
+          <td>{n(para.maxDailyMgPerKg)} mg/kg</td>
+          <td>{n(ibu.maxDailyMgPerKg)} mg/kg</td>
+        </tr>
+        <tr>
+          <th>Od kdy</th>
+          <td>od 3 měsíců a {n(para.minWeightKg)} kg</td>
+          <td>od 3 měsíců a {n(ibu.minWeightKg)} kg</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Přepočet na mililitry sirupu nebo počet čípků za vás udělá <a href="/">kalkulačka</a>. U větších
+    dětí dávku omezují stropy v miligramech, které kalkulačka hlídá také.
+  </p>
+
+  <h2>Pozor na sílu sirupu</h2>
+  <p>
+    Dětské suspenze s ibuprofenem se prodávají ve dvou silách: 20 mg/ml a 40 mg/ml. Stejný objem
+    silnější suspenze obsahuje dvojnásobek léku. Před každým podáním si na krabičce ověřte, kterou
+    sílu máte, a v kalkulačce vyberte správný přípravek. Suspenze s paracetamolem mají 24 mg/ml.
+  </p>
+
+  <h2>Jak lék odměřit a podat</h2>
+  <ul>
+    <li>
+      Suspenzi před každou dávkou důkladně protřepejte. Účinná látka se usazuje a bez protřepání
+      může být v jedné dávce léku příliš a v další skoro žádný.
+    </li>
+    <li>Odměřujte stříkačkou nebo odměrkou přiloženou k léku, ne kuchyňskou lžičkou.</li>
+    <li>Čípek zaveďte a hýždě dítěte pak na 1–2 minuty stiskněte k sobě.</li>
+    <li>
+      Nepodávejte současně dva přípravky se stejnou účinnou látkou. Paracetamol je i v řadě léků
+      na chřipku a nachlazení.
+    </li>
+    <li>Ibuprofen můžete podat nezávisle na jídle; při zažívacích potížích ho podejte s jídlem.</li>
+    <li>Každou dávku si zapište i s časem – třeba do <a href="/denik/">deníku</a>.</li>
+  </ul>
+
+  <h2>Kdy lék podat</h2>
+  <p>
+    Zvýšenou teplotu do 37,9 °C není třeba léky snižovat. Za horečku se považuje teplota nad
+    {n(RULES.feverThresholdC)} °C v podpaží (nad 38,5 °C v konečníku). Důležitější než číslo na
+    teploměru je ale to, jak se dítě cítí: cílem léku je, aby se dítěti ulevilo, ne aby teplota
+    klesla na normální hodnotu.
+  </p>
+  <p>Dítěti s horečkou pravidelně nabízejte tekutiny a nepřehřívejte ho oblečením ani přikrývkami.</p>
+
+  <h2>Střídání paracetamolu a ibuprofenu</h2>
+  <p>
+    Střídat obě látky není nutné a rutinně se nedoporučuje. Smysl má až tehdy, když jedna látka
+    ve správné dávce nezabere nebo se potíže vrátí dřív, než je čas na další dávku. Obě látky
+    nepodávejte najednou. Mezi dávkami různých látek dodržte odstup nejméně
+    {n(RULES.minHoursBetweenDifferentSubstances)} hodiny a u každé látky zvlášť hlídejte její
+    vlastní odstup i denní maximum.
+  </p>
+
+  <h2>Kdy ibuprofen nepodávat</h2>
+  <ul>
+    {ibu.warnings.map((w) => <li>{w}</li>)}
+  </ul>
+
+  <h2>Kdy paracetamol nepodávat</h2>
+  <ul>
+    {para.warnings.map((w) => <li>{w}</li>)}
+  </ul>
+  <p>Dětem do 16 let nepodávejte při horečce kyselinu acetylsalicylovou (např. Acylpyrin, Aspirin).</p>
+
+  <h2>Kdy k lékaři</h2>
+  <ul>
+    <li><strong>Dítě mladší 3 měsíců s teplotou 38 °C a více – vždy a hned.</strong></li>
+    <li>Dítě ve věku 3–6 měsíců s teplotou 39 °C a více.</li>
+    <li>Horečka třetí den neklesá, nebo teplota nad 39,5 °C trvá 24 hodin.</li>
+    <li>Teplota {n(RULES.highFeverC)} °C a vyšší.</li>
+    <li>Dítě odmítá pít, opakovaně zvrací nebo má průjem, málo močí.</li>
+    <li>Dítě je apatické, nadměrně spavé nebo naopak velmi neklidné.</li>
+    <li>Ztuhlá šíje, dušnost, zrychlené nebo zpomalené dýchání.</li>
+    <li>Mramorovaná kůže, výrazná bledost, vyrážka nebo skvrnky, které po zatlačení nezblednou.</li>
+    <li>Stav dítěte se zhoršuje nebo máte pocit, že něco není v pořádku.</li>
+  </ul>
+  <p class="danger">Při křečích, poruše vědomí nebo potížích s dýcháním volejte 155.</p>
+
+  <h2>Zdroje</h2>
+  <p>
+    Hodnoty vycházejí ze souhrnů údajů o přípravku (SPC) zveřejněných SÚKL a z doporučení českých
+    a zahraničních pracovišť. Úplný seznam je na stránce
+    <a href="/davkovani/prehled/">Použité hodnoty a zdroje</a>.
+  </p>
+</Base>
+
+<style>
+  tbody th {
+    font-weight: 500;
+    color: var(--muted);
+  }
+  li {
+    margin-bottom: 6px;
+  }
+</style>

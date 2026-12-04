@@ -1,0 +1,86 @@
+---
+import Base from '../layouts/Base.astro';
+import Calculator from '../components/Calculator.svelte';
+import { RULES } from '../lib/domain/data.ts';
+import { formatNumber } from '../lib/domain/dose.ts';
+---
+
+<Base title="Kolik léku proti horečce dát dítěti">
+  <h1>Dítě má horečku.<br />Kolik léku mu dát?</h1>
+  <p class="lead">
+    V klidu. Vyberte lék, který máte doma, zadejte váhu dítěte a hned uvidíte správnou dávku.
+  </p>
+
+  <Calculator client:load />
+
+  <h2>Co je dobré vědět</h2>
+
+  <article class="info card">
+    <h3>Dávka se řídí váhou, ne věkem</h3>
+    <p>
+      Tabulky na krabičkách často počítají podle věku. Stejně staré děti ale váží různě, a těžší
+      dítě pak dostane málo a lék nezabere. Správná dávka se počítá z kilogramů.
+    </p>
+  </article>
+
+  <article class="info card">
+    <h3>Horečka sama o sobě není nepřítel</h3>
+    <p>
+      Teplotu do 37,9 °C není třeba srážet. Lék má smysl od {formatNumber(RULES.feverThresholdC)} °C,
+      a hlavně tehdy, když je dítěti zle. Cílem je, aby se mu ulevilo, ne aby teploměr ukázal
+      přesně 36,6. Nabízejte hodně pití a dítě nepřehřívejte.
+    </p>
+  </article>
+
+  <article class="info card">
+    <h3>Dávky si zapisujte</h3>
+    <p>
+      V noci se snadno splete, kdy a co jste podali. <a href="/denik/">Deník</a> si to pamatuje za
+      vás a řekne, kdy můžete dát další dávku.
+    </p>
+  </article>
+
+  <article class="info card doctor">
+    <h3>Kdy hned k lékaři</h3>
+    <ul>
+      <li>Dítěti jsou méně než 3 měsíce a má teplotu 38 °C nebo víc.</li>
+      <li>Odmítá pít, opakovaně zvrací nebo skoro nečůrá.</li>
+      <li>Je apatické, nejde probrat, nebo má ztuhlý krk.</li>
+      <li>Špatně se mu dýchá.</li>
+      <li>Má vyrážku nebo skvrnky, které po zatlačení nezmizí.</li>
+      <li>Horečka trvá déle než 3 dny, nebo máte pocit, že něco není v pořádku.</li>
+    </ul>
+    <p><strong>Při křečích, bezvědomí nebo dušení volejte 155.</strong></p>
+  </article>
+
+  <p class="more"><a href="/davkovani/">Podrobnější rady k dávkování a podávání léků</a></p>
+</Base>
+
+<style>
+  h1 {
+    margin-top: 28px;
+  }
+  .info p {
+    margin: 0;
+  }
+  .info ul {
+    margin: 0 0 12px;
+    padding-left: 1.2em;
+  }
+  .info li {
+    margin-bottom: 4px;
+  }
+  .doctor {
+    background: var(--danger-soft);
+    box-shadow: none;
+  }
+  .doctor h3,
+  .doctor strong {
+    color: var(--danger);
+  }
+  .more {
+    text-align: center;
+    font-weight: 700;
+    margin-top: 24px;
+  }
+</style>

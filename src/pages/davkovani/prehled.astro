@@ -1,0 +1,158 @@
+---
+import Base from '../../layouts/Base.astro';
+import { PRODUCTS, RULES, SUBSTANCES } from '../../lib/domain/data.ts';
+import { formatAge, formatNumber } from '../../lib/domain/dose.ts';
+import { FORM_LABEL, strengthLabel } from '../../lib/format.ts';
+---
+
+<Base
+  title="Použité hodnoty a zdroje"
+  description="Přehled hodnot, se kterými kalkulačka a deník počítají, včetně zdrojů."
+>
+  <h1>Použité hodnoty a zdroje</h1>
+  <p class="lead">
+    Všechny hodnoty, se kterými kalkulačka a deník počítají, jsou na jednom místě a u každé je
+    uveden zdroj.
+  </p>
+
+  {
+    SUBSTANCES.map((s) => (
+      <section class="card">
+        <h2>{s.name}</h2>
+        <table>
+          <tbody>
+            <tr>
+              <th>Jednotlivá dávka</th>
+              <td>
+                {formatNumber(s.doseMgPerKg.min)}–{formatNumber(s.doseMgPerKg.max)} mg/kg
+              </td>
+            </tr>
+            <tr>
+              <th>Odstup mezi dávkami</th>
+              <td>nejméně {s.minIntervalHours} h</td>
+            </tr>
+            <tr>
+              <th>Počet dávek za 24 h</th>
+              <td>nejvýše {s.maxDosesPerDay}</td>
+            </tr>
+            <tr>
+              <th>Denní maximum</th>
+              <td>{formatNumber(s.maxDailyMgPerKg)} mg/kg</td>
+            </tr>
+            {s.caps.map((c) => (
+              <tr>
+                <th>
+                  Stropy {c.exclusive ? 'nad' : 'od'} {formatNumber(c.fromKg)} kg
+                </th>
+                <td>
+                  {formatNumber(c.maxSingleMg)} mg na dávku, {formatNumber(c.maxDailyMg)} mg za 24 h
+                </td>
+              </tr>
+            ))}
+            <tr>
+              <th>Bez porady s lékařem</th>
+              <td>
+                od {formatAge(s.minAgeMonths)} a {formatNumber(s.minWeightKg)} kg
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        {s.warnings.length > 0 && <ul>{s.warnings.map((w) => <li>{w}</li>)}</ul>}
+        <p class="sources">
+          Zdroje:{' '}
+          {s.sources.map((src, i) => (
+            <>
+              {i > 0 && ', '}
+              <a href={src.url} rel="noopener">{src.label}</a>
+            </>
+          ))}
+        </p>
+      </section>
+    ))
+  }
+
+  <section class="card">
+    <h2>Pravidla deníku</h2>
+    <table>
+      <tbody>
+        <tr>
+          <th>Odstup při střídání různých látek</th>
+          <td>nejméně {formatNumber(RULES.minHoursBetweenDifferentSubstances)} h</td>
+        </tr>
+        <tr>
+          <th>Lék se doporučuje od teploty</th>
+          <td>{formatNumber(RULES.feverThresholdC)} °C</td>
+        </tr>
+        <tr>
+          <th>Upozornění „kontaktujte lékaře“ od</th>
+          <td>{formatNumber(RULES.highFeverC)} °C</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      Denní maxima deník počítá za klouzavých 24 hodin, ne od půlnoci – je to přísnější a
+      bezpečnější.
+    </p>
+    <p class="sources">
+      Zdroje:{' '}
+      {RULES.sources.map((src, i) => (
+        <>
+          {i > 0 && ', '}
+          <a href={src.url} rel="noopener">{src.label}</a>
+        </>
+      ))}
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>Přípravky</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Přípravek</th><th>Látka</th><th>Forma a síla</th><th>Zdroj</th></tr>
+        </thead>
+        <tbody>
+          {
+            PRODUCTS.map((p) => (
+              <tr>
+                <td>
+                  {p.name}
+                  {p.note && <span class="muted note">{p.note}</span>}
+                </td>
+                <td>{SUBSTANCES.find((s) => s.id === p.substance)?.name}</td>
+                <td>
+                  {FORM_LABEL[p.form]}, {strengthLabel(p)}
+                </td>
+                <td>
+                  {p.sources.map((src) => (
+                    <a href={src.url} rel="noopener">{src.label}</a>
+                  ))}
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</Base>
+
+<style>
+  h2 {
+    margin-top: 0;
+  }
+  tbody th {
+    font-weight: 500;
+    color: var(--muted);
+    width: 50%;
+  }
+  .sources {
+    font-size: 0.88rem;
+    color: var(--muted);
+    margin-bottom: 0;
+  }
+  .note {
+    display: block;
+    font-size: 0.82rem;
+  }
+</style>

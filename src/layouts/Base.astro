@@ -1,0 +1,356 @@
+---
+import '@fontsource-variable/nunito';
+import { DATA_REVIEWED } from '../lib/domain/data.ts';
+
+interface Props {
+  title: string;
+  description?: string;
+  /** Širší rozvržení pro tabulku deníku. */
+  wide?: boolean;
+}
+const {
+  title,
+  description = 'Správné dávkování léků proti horečce pro děti podle hmotnosti a deník teplot.',
+  wide = false,
+} = Astro.props;
+const path = Astro.url.pathname;
+const nav = [
+  { href: '/', label: 'Dávkování' },
+  { href: '/denik/', label: 'Deník' },
+  { href: '/davkovani/', label: 'Rady' },
+];
+const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+---
+
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1b2120" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title} · Teploušek</title>
+  </head>
+  <body class:list={{ wide }}>
+    {
+      !DATA_REVIEWED && (
+        <p class="draft no-print">Pracovní verze – údaje zatím neprošly lékařskou revizí.</p>
+      )
+    }
+    <header class="site no-print">
+      <a class="brand" href="/">
+        <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+          <rect width="32" height="32" rx="10" fill="currentColor"></rect>
+          <rect x="14" y="6" width="4" height="14" rx="2" fill="var(--bg)"></rect>
+          <circle cx="16" cy="22" r="4.5" fill="var(--bg)"></circle>
+        </svg>
+        Teploušek
+      </a>
+      <nav>
+        {nav.map((item) => <a href={item.href} class:list={{ active: isActive(item.href) }}>{item.label}</a>)}
+      </nav>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer class="site">
+      <p>
+        Teploušek nenahrazuje lékaře ani lékárníka. Vždy si přečtěte příbalový leták. Když si
+        nejste jistí, zavolejte dětskému lékaři; v ohrožení života volejte 155.
+      </p>
+      <p class="no-print"><a href="/davkovani/prehled/">Použité hodnoty a zdroje</a></p>
+    </footer>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --bg: #f5f1e8;
+    --surface: #fffdf9;
+    --surface-2: #ece7db;
+    --text: #263433;
+    --muted: #5f6b69;
+    --border: #ddd6c7;
+    --primary: #3b7a70;
+    --primary-soft: #dcebe5;
+    --on-primary: #ffffff;
+    --ok: #2f7d5b;
+    --ok-soft: #dff0e6;
+    --warn: #96600b;
+    --warn-soft: #fbefd6;
+    --danger: #a8483f;
+    --danger-soft: #f8e5e1;
+    --para: #6f9cc4;
+    --para-soft: #e3edf6;
+    --ibu: #dd8f6c;
+    --ibu-soft: #fae9df;
+    --shadow: 0 1px 2px rgb(60 50 30 / 6%), 0 8px 24px rgb(60 50 30 / 6%);
+    --radius: 20px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b2120;
+      --surface: #242b2a;
+      --surface-2: #2e3736;
+      --text: #e4e9e5;
+      --muted: #9eaaa6;
+      --border: #3a4543;
+      --primary: #8fcabb;
+      --primary-soft: #2b403b;
+      --on-primary: #10211d;
+      --ok: #86cfa6;
+      --ok-soft: #233a2f;
+      --warn: #ecc07a;
+      --warn-soft: #3b3120;
+      --danger: #f0a097;
+      --danger-soft: #402826;
+      --para: #86aed3;
+      --para-soft: #26323d;
+      --ibu: #e2a184;
+      --ibu-soft: #3d2c25;
+      --shadow: none;
+      color-scheme: dark;
+    }
+  }
+  * {
+    box-sizing: border-box;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Nunito Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  main,
+  header.site,
+  footer.site {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 0 16px;
+  }
+  body.wide main,
+  body.wide header.site,
+  body.wide footer.site {
+    max-width: 920px;
+  }
+  header.site {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding-top: 14px;
+    padding-bottom: 10px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 800;
+    font-size: 1.25rem;
+    color: var(--primary);
+    text-decoration: none;
+  }
+  header.site nav {
+    display: flex;
+    gap: 2px;
+  }
+  header.site nav a {
+    color: var(--muted);
+    text-decoration: none;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-weight: 700;
+  }
+  header.site nav a.active {
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+  footer.site {
+    margin-top: 48px;
+    padding-top: 20px;
+    padding-bottom: 40px;
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+  a {
+    color: var(--primary);
+  }
+  h1 {
+    font-size: clamp(1.8rem, 6vw, 2.4rem);
+    line-height: 1.15;
+    font-weight: 800;
+    margin: 20px 0 10px;
+    letter-spacing: -0.01em;
+  }
+  h2 {
+    font-size: 1.35rem;
+    font-weight: 800;
+    margin: 36px 0 8px;
+  }
+  h3 {
+    font-size: 1.1rem;
+    font-weight: 800;
+    margin: 0 0 8px;
+  }
+  .lead {
+    color: var(--muted);
+    font-size: 1.1rem;
+    margin: 0 0 20px;
+  }
+  .card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px;
+    margin: 16px 0;
+  }
+  .muted {
+    color: var(--muted);
+  }
+  label {
+    display: block;
+    font-weight: 700;
+    font-size: 0.95rem;
+    margin-top: 14px;
+  }
+  input[type='text'],
+  input[type='datetime-local'],
+  select {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    padding: 12px 14px;
+    font: inherit;
+    font-size: 1.1rem;
+    color: var(--text);
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 14px;
+    min-height: 54px;
+  }
+  input:focus,
+  select:focus {
+    outline: none;
+    border-color: var(--primary);
+  }
+  button {
+    font: inherit;
+    font-weight: 700;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 0;
+    border-radius: 14px;
+    padding: 12px 18px;
+    min-height: 54px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button.primary {
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 800;
+    font-size: 1.1rem;
+  }
+  button.link {
+    background: none;
+    padding: 4px 0;
+    min-height: 0;
+    color: var(--primary);
+    text-decoration: underline;
+    font-weight: 700;
+    border-radius: 4px;
+  }
+  button.danger-link {
+    color: var(--danger);
+  }
+  :focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+  }
+  .warn,
+  .danger {
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin: 12px 0 0;
+  }
+  .warn {
+    background: var(--warn-soft);
+    color: var(--warn);
+  }
+  .danger {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+  }
+  th,
+  td {
+    text-align: left;
+    vertical-align: top;
+    padding: 9px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  thead th {
+    color: var(--muted);
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+  .table-wrap {
+    overflow-x: auto;
+  }
+  .draft {
+    margin: 0;
+    background: var(--warn-soft);
+    color: var(--warn);
+    text-align: center;
+    font-size: 0.82rem;
+    padding: 5px 16px;
+  }
+  .print-only {
+    display: none;
+  }
+  @media print {
+    :root {
+      --bg: #fff;
+      --surface: #fff;
+      --surface-2: #eee;
+      --text: #000;
+      --muted: #333;
+      --border: #999;
+      --shadow: none;
+    }
+    body {
+      font-size: 12pt;
+    }
+    .no-print {
+      display: none !important;
+    }
+    .print-only {
+      display: block;
+    }
+    .card {
+      padding: 0;
+    }
+    footer.site {
+      margin-top: 16px;
+    }
+  }
+</style>
