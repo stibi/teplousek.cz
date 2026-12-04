@@ -1,0 +1,13 @@
+---
+import Base from '../../layouts/Base.astro';
+import Diary from '../../components/Diary.svelte';
+---
+
+<Base
+  wide
+  title="Deník teplot a podaných léků"
+  description="Jednoduchá tabulka teplot a podaných léků. Deník ohlídá, kdy můžete dát další dávku."
+>
+  <p class="print-only"><strong>Přehled teplot a podaných léků</strong> · teplousek.cz</p>
+  <Diary client:only="svelte" />
+</Base>
