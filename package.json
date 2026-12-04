@@ -1,0 +1,36 @@
+{
+  "name": "teplousek",
+  "type": "module",
+  "version": "0.0.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "deploy": "astro build && wrangler deploy",
+    "postinstall": "node scripts/no-avx2-workaround.mjs",
+    "docs:revize": "node scripts/gen-review.ts",
+    "ci": "vitest run && astro check && svelte-check --tsconfig ./tsconfig.json && astro build && wrangler deploy --dry-run"
+  },
+  "dependencies": {
+    "@astrojs/svelte": "^9.1.6",
+    "@fontsource-variable/nunito": "^5.3.0",
+    "astro": "^7.4.12",
+    "svelte": "^5.57.3"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/node": "^24.19.2",
+    "svelte-check": "^4.7.8",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.0",
+    "wrangler": "^4.162.0"
+  },
+  "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@12.11.2"
+}

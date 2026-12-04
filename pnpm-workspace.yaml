@@ -1,0 +1,9 @@
+allowBuilds:
+  esbuild: true
+  workerd: true
+# WASM varianta Astro kompilátoru: nativní binárka vyžaduje AVX2 a na starších CPU
+# padá ("Illegal instruction"). Použije se jen s NAPI_RS_FORCE_WASI=1.
+supportedArchitectures:
+  cpu:
+    - current
+    - wasm32
