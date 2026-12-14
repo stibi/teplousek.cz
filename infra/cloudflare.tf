@@ -130,3 +130,16 @@ resource "cloudflare_dns_record" "no_mail" {
   proxied  = false
   ttl      = 1
 }
+
+# --- Analytics ------------------------------------------------------------------------
+
+# Cloudflare Web Analytics: page views and visits without cookies. Cloudflare adds the
+# measuring script to the pages itself (auto_install), so the site's code has no part in
+# it. Visitors from the EU are measured too (lite = false): the audience is Czech.
+# The numbers are in the dashboard: Analytics & Logs → Web Analytics.
+resource "cloudflare_web_analytics_site" "site" {
+  account_id   = var.cloudflare_account_id
+  zone_tag     = local.zone_id
+  auto_install = true
+  lite         = false
+}

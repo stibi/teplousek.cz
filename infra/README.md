@@ -6,7 +6,7 @@ Vše, co běží mimo tento repozitář, je popsané kódem:
 |---|---|---|
 | Web (Worker `teplousek-cz-website`, doména `teplousek.cz`, její DNS záznam a certifikát) | wrangler | `wrangler.jsonc`, `.github/workflows/website.yml` |
 | Přístup k webu a upozornění o zkušebním provozu | Worker | `worker/gate.ts`, proměnná `ACCESS_MODE` ve `wrangler.jsonc` |
-| Zóna na Cloudflare: HTTPS, TLS, HSTS, DNSSEC, `www` → apex, záznamy „doména neposílá poštu“ | Terraform | `infra/cloudflare.tf` |
+| Zóna na Cloudflare: HTTPS, TLS, HSTS, DNSSEC, `www` → apex, záznamy „doména neposílá poštu“, Web Analytics | Terraform | `infra/cloudflare.tf` |
 | GitHub repozitář: popis, nastavení, ochrana `main`, Dependabot, prostředí `infra` | Terraform | `infra/github.tf` |
 
 Mimo kód zůstává jen to, co kódem být nemůže nebo nemá: samotná zóna (Terraform ji jen
@@ -80,6 +80,13 @@ Brána pak propouští vše a přestane přidávat `noindex`. Před tím v `src/
 nastavte `DATA_REVIEWED = true` (po lékařské revizi) a přidejte do `public/` vlastní
 `robots.txt`.
 
+## Návštěvnost
+
+Zapnuté je Cloudflare Web Analytics (bez cookies). Měřicí skript přidává do stránek sám
+Cloudflare; čísla jsou v dashboardu: Analytics & Logs → Web Analytics. Počty požadavků
+a unikátních návštěvníků celé zóny, včetně robotů, ukazuje i bez toho Analytics & Logs →
+HTTP Traffic.
+
 ## První nastavení (jednou)
 
 Pořadí je důležité: secrets musí být v repozitáři dřív než první push do `main`, jinak první
@@ -103,8 +110,9 @@ běh workflow selže (stačí ho pak spustit znovu).
    | Zone | Zone Settings | Edit | TLS, HTTPS, HSTS |
    | Zone | DNS | Edit | Záznamy a DNSSEC |
    | Zone | Single Redirect | Edit | Přesměrování `www` |
+   | Account | Account Settings | Edit | Web Analytics (návštěvnost) |
 
-   Zone resources: Specific zone → `teplousek.cz`.
+   Zone resources: Specific zone → `teplousek.cz`. Account resources: jen tento účet.
 5. **GitHub token pro Terraform.** Settings → Developer settings → Fine-grained tokens →
    Generate, název „teplousek.cz terraform“, resource owner `stibi`, Only select repositories
    → `teplousek.cz`. Repository permissions: **Administration: Read and write** a
