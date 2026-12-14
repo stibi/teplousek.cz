@@ -7,14 +7,11 @@ interface Props {
   description?: string;
   /** Širší rozvržení pro tabulku deníku. */
   wide?: boolean;
-  /** Rozvržení přes celou obrazovku bez rolování (zkušební přehled dávkování). */
-  board?: boolean;
 }
 const {
   title,
   description = 'Správné dávkování léků proti horečce pro děti podle hmotnosti a deník teplot.',
   wide = false,
-  board = false,
 } = Astro.props;
 const path = Astro.url.pathname;
 const nav = [
@@ -36,7 +33,7 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title} · Teploušek</title>
   </head>
-  <body class:list={{ wide, board }}>
+  <body class:list={{ wide }}>
     {
       !DATA_REVIEWED && (
         <p class="draft no-print">Pracovní verze – údaje zatím neprošly lékařskou revizí.</p>
@@ -149,49 +146,6 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
   body.wide header.site,
   body.wide footer.site {
     max-width: 920px;
-  }
-  body.board main,
-  body.board header.site,
-  body.board footer.site {
-    max-width: 1600px;
-  }
-  /* Na široké obrazovce se celá stránka vejde do okna; písmo se řídí jeho výškou. */
-  @media (min-width: 1100px) {
-    html:has(body.board) {
-      font-size: clamp(11px, 1.8vh, 17px);
-    }
-    body.board {
-      height: 100dvh;
-      display: flex;
-      flex-direction: column;
-      font-size: 1rem;
-      line-height: 1.45;
-      overflow: hidden;
-    }
-    body.board > * {
-      width: 100%;
-      flex: none;
-    }
-    body.board header.site {
-      padding-top: 0.5rem;
-      padding-bottom: 0.4rem;
-    }
-    body.board main {
-      flex: 1;
-      min-height: 0;
-    }
-    body.board footer.site {
-      margin-top: 0;
-      padding-top: 0;
-      padding-bottom: 0.4rem;
-      display: flex;
-      gap: 1.5rem;
-      justify-content: space-between;
-      font-size: 0.8rem;
-    }
-    body.board footer.site p {
-      margin: 0;
-    }
   }
   header.site {
     display: flex;
