@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import DoseClock from './DoseClock.svelte';
   import { PRODUCTS, RULES, SUBSTANCES, productById, substanceById } from '../lib/domain/data.ts';
   import { doseRange, eligibility, formatNumber, productDose } from '../lib/domain/dose.ts';
   import { nextDose, nextDoses, reasonText } from '../lib/domain/schedule.ts';
@@ -500,6 +501,10 @@
           <button type="button" onclick={() => (newIllnessDismissed = true)}>Pokračovat v tomto</button>
         </div>
       </div>
+    {/if}
+
+    {#if isCurrent}
+      <div class="no-print"><DoseClock doses={doseEvents(allEntries)} weightKg={child.weightKg} /></div>
     {/if}
 
     <div class="sheet-wrap">

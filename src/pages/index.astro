@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Calculator from '../components/Calculator.svelte';
+import HomeClocks from '../components/HomeClocks.svelte';
 import { RULES } from '../lib/domain/data.ts';
 import { formatNumber } from '../lib/domain/dose.ts';
 ---
@@ -11,6 +12,7 @@ import { formatNumber } from '../lib/domain/dose.ts';
     V klidu. Vyberte lék, který máte doma, zadejte váhu dítěte a hned uvidíte správnou dávku.
   </p>
 
+  <HomeClocks client:load />
   <Calculator client:load />
 
   <h2>Co je dobré vědět</h2>
