@@ -12,8 +12,10 @@
     minAmount: number;
     /** Nejvýše za 24 hodin (ml nebo kusy). */
     daily: number;
+    /** Úsporná podoba pro rozvržení na jednu obrazovku. */
+    compact?: boolean;
   }
-  let { product, substance, weight, amount, minAmount, daily }: Props = $props();
+  let { product, substance, weight, amount, minAmount, daily, compact = false }: Props = $props();
 
   const mg = (value: number) => `${formatNumber(value)} mg`;
 
@@ -39,7 +41,7 @@
   const pct = (value: number) => Math.min(100, Math.max(0, (value / scale) * 100));
 </script>
 
-<section class="explain" aria-label="Jak jsme dávku spočítali">
+<section class="explain" class:compact aria-label="Jak jsme dávku spočítali">
   <h3>Jak jsme dávku spočítali</h3>
 
   <ol>
@@ -310,5 +312,47 @@
     margin-top: 16px;
     color: var(--muted);
     font-size: 0.88rem;
+  }
+  /* Úsporná podoba: bez horní linky, těsnější kroky, popisek rovnice na stejném řádku. */
+  .compact {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .compact h3 {
+    margin-bottom: 0.6rem;
+  }
+  .compact ol {
+    gap: 0.45rem;
+  }
+  .compact li:not(:last-child)::after {
+    bottom: -0.5rem;
+  }
+  .compact .eqs {
+    margin-top: 0.3rem;
+    padding: 0.35rem 0.75rem;
+    gap: 0;
+  }
+  .compact .eq {
+    font-size: 1rem;
+  }
+  .compact .eq em {
+    flex-basis: 4.2em;
+    order: 0;
+  }
+  .compact .note {
+    margin-top: 0.3rem;
+    font-size: 0.9rem;
+    line-height: 1.4;
+  }
+  .compact .bar {
+    margin-top: 0.4rem;
+  }
+  .compact .caption {
+    display: none;
+  }
+  .compact .src {
+    margin-top: 0.4rem;
+    font-size: 0.82rem;
   }
 </style>
