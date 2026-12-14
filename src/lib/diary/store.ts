@@ -1,4 +1,6 @@
 import type { SubstanceId } from '../domain/types.ts';
+import type { LocalReplica } from '../sync/engine.ts';
+import { initMeta, reconcile, type SyncMeta } from '../sync/records.ts';
 
 /** Dítě nastavené jednou („moje děti“); sdílí ho deník i kalkulačka. */
 export interface Child {
@@ -57,6 +59,8 @@ export interface DiaryStore {
 export const KEY = 'teplousek.denik.v2';
 /** Původní formát (jedna nekonečná tabulka na dítě). Při migraci se nemaže – zůstává jako záloha. */
 export const V1_KEY = 'teplousek.denik.v1';
+/** Verze záznamů pro synchronizaci (viz src/lib/sync/records.ts). Patří jen tomuto zařízení. */
+export const META_KEY = 'teplousek.sync.v1';
 
 /** Po kolika dnech se zeptáme, jestli váha ještě platí. Jen připomínka v rozhraní, ne lékařská hodnota. */
 export const WEIGHT_STALE_DAYS = 90;
@@ -177,29 +181,68 @@ export function parseState(raw: unknown, now = Date.now()): DiaryState {
 
 type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-export function createStore(storage: () => KeyValueStorage | undefined): DiaryStore {
+function readMeta(s: KeyValueStorage): SyncMeta | undefined {
+  try {
+    const raw = JSON.parse(s.getItem(META_KEY) ?? 'null');
+    if (raw?.version === 1 && typeof raw.records === 'object' && typeof raw.remote === 'object') return raw;
+  } catch {
+    // poškozená metadata se založí znovu
+  }
+  return undefined;
+}
+
+function readState(s: KeyValueStorage): DiaryState {
+  const raw = s.getItem(KEY);
+  if (raw) return parseState(JSON.parse(raw));
+  const old = s.getItem(V1_KEY);
+  return old ? parseState(JSON.parse(old)) : emptyState();
+}
+
+/**
+ * Úložiště nad localStorage. Každé uložení zároveň zapíše do metadat, které záznamy se
+ * změnily, aby je synchronizace mohla odeslat.
+ */
+export function createStore(storage: () => KeyValueStorage | undefined, now: () => number = Date.now): DiaryStore {
   return {
     load() {
       try {
         const s = storage();
         if (!s) return emptyState();
-        const raw = s.getItem(KEY);
-        if (raw) return parseState(JSON.parse(raw));
-        const old = s.getItem(V1_KEY);
-        if (!old) return emptyState();
-        const migrated = parseState(JSON.parse(old));
-        s.setItem(KEY, JSON.stringify(migrated));
-        return migrated;
+        const state = readState(s);
+        if (!s.getItem(KEY) && s.getItem(V1_KEY)) {
+          s.setItem(KEY, JSON.stringify(state));
+        }
+        if (!readMeta(s)) s.setItem(META_KEY, JSON.stringify(initMeta(state)));
+        return state;
       } catch {
         return emptyState();
       }
     },
     save(state) {
       try {
-        storage()?.setItem(KEY, JSON.stringify(state));
+        const s = storage();
+        if (!s) return;
+        const meta = readMeta(s) ?? initMeta(readState(s));
+        reconcile(state, meta, now());
+        s.setItem(KEY, JSON.stringify(state));
+        s.setItem(META_KEY, JSON.stringify(meta));
       } catch {
         // Úložiště nedostupné (soukromé okno, plná kvóta) – deník funguje jen do zavření stránky.
       }
+    },
+  };
+}
+
+/** Stav a metadata v localStorage pro `syncOnce`. */
+export function createReplica(storage: KeyValueStorage): LocalReplica {
+  return {
+    read() {
+      const state = readState(storage);
+      return { state, meta: readMeta(storage) ?? initMeta(state) };
+    },
+    write(state, meta) {
+      storage.setItem(KEY, JSON.stringify(state));
+      storage.setItem(META_KEY, JSON.stringify(meta));
     },
   };
 }

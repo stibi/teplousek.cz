@@ -51,6 +51,7 @@ a použije se WASM varianta. Po `pnpm add` ho spusťte ručně.
 | `src/lib/domain/dose.ts` | Výpočet dávky a přepočet na přípravek |
 | `src/lib/domain/schedule.ts` | Výpočet času další dávky |
 | `src/lib/diary/store.ts` | Model dětí a deníků, migrace z v1, úložiště (rozhraní `DiaryStore`, zatím localStorage) |
+| `src/lib/sync/` | Synchronizace po záznamech: verze, slučování, rozhraní poskytovatele (Google Sheets, později Office 365) |
 | `src/components/` | Svelte komponenty kalkulačky a deníku |
 | `src/pages/` | Stránky (Astro) |
 | `src/content/novinky/` | Novinky pro návštěvníky (`/novinky/`), jeden soubor na záznam |
