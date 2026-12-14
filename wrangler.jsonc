@@ -1,5 +1,5 @@
 // Cloudflare Workers: statický web z dist/ a před ním malý Worker (worker/index.ts),
-// který hlídá přístup, dokud web není veřejný. Nasazuje .github/workflows/website.yml;
+// který hlídá přístup a ukazuje upozornění o zkušebním provozu, dokud web není veřejný. Nasazuje .github/workflows/website.yml;
 // nastavení a tokeny: infra/README.md.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -15,9 +15,11 @@
     "html_handling": "force-trailing-slash"
   },
   "vars": {
-    // "private": dovnitř jen s klíčem ze secretu ACCESS_KEYS (odkaz ?klic=…).
-    // "public": web je otevřený všem. Změna = spuštění pro veřejnost.
-    "ACCESS_MODE": "private"
+    // "private": dovnitř jen s klíčem ze secretu ACCESS_KEYS (odkaz ?klic=…), potom
+    //            potvrzení upozornění o zkušebním provozu.
+    // "testing": dovnitř může každý, kdo potvrdí upozornění o zkušebním provozu.
+    // "public":  web je otevřený všem, bez upozornění. Změna = spuštění pro veřejnost.
+    "ACCESS_MODE": "testing"
   },
   // Jediná adresa je vlastní doména; žádné *.workers.dev ani náhledové adresy.
   "workers_dev": false,

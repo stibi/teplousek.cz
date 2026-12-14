@@ -5,7 +5,7 @@ Vše, co běží mimo tento repozitář, je popsané kódem:
 | Co | Čím | Kde |
 |---|---|---|
 | Web (Worker `teplousek-cz-website`, doména `teplousek.cz`, její DNS záznam a certifikát) | wrangler | `wrangler.jsonc`, `.github/workflows/website.yml` |
-| Přístup k webu před spuštěním | Worker | `worker/gate.ts`, proměnná `ACCESS_MODE` ve `wrangler.jsonc` |
+| Přístup k webu a upozornění o zkušebním provozu | Worker | `worker/gate.ts`, proměnná `ACCESS_MODE` ve `wrangler.jsonc` |
 | Zóna na Cloudflare: HTTPS, TLS, HSTS, DNSSEC, `www` → apex, záznamy „doména neposílá poštu“ | Terraform | `infra/cloudflare.tf` |
 | GitHub repozitář: popis, nastavení, ochrana `main`, Dependabot, prostředí `infra` | Terraform | `infra/github.tf` |
 
@@ -25,8 +25,29 @@ secrets v GitHub Actions (jinak by skončily ve stavu Terraformu).
 
 ## Přístup před spuštěním
 
-Dokud je ve `wrangler.jsonc` `ACCESS_MODE: "private"`, web pustí jen návštěvníka s platným
-klíčem. Bez klíče ukáže stránku „Web zatím připravujeme“ s políčkem pro klíč a odpoví 401.
+Před web je předsazený malý Worker (`worker/gate.ts`). Co dělá, určuje `ACCESS_MODE` ve
+`wrangler.jsonc`:
+
+| Režim | Kdo se dostane dovnitř |
+|---|---|
+| `testing` (nastaveno teď) | Každý, kdo potvrdí upozornění o zkušebním provozu. |
+| `private` | Jen kdo má platný klíč; potom ještě potvrdí stejné upozornění. |
+| `public` | Všichni, bez upozornění. |
+
+Změna režimu = úprava jednoho řádku ve `wrangler.jsonc` a push.
+
+### Upozornění o zkušebním provozu
+
+První, co návštěvník uvidí, je stránka „Web je ve zkušebním provozu“: obsah neprošel
+lékařskou revizí, nenahrazuje lékaře ani příbalový leták, použití je na vlastní odpovědnost.
+Tlačítko „Rozumím a chci pokračovat“ uloží potvrzení do cookie na 30 dní a vrátí návštěvníka
+na stránku, kterou chtěl otevřít. Bez potvrzení se k webu nedostane žádná stránka.
+
+Text je ve `worker/gate.ts` (funkce `consentPage`). Po podstatné změně textu zvyšte tamtéž
+`CONSENT_VERSION` – všichni pak upozornění uvidí znovu. Text nepsal právník; než na něj
+budete spoléhat, nechte ho zkontrolovat.
+
+### Klíče (režim `private`)
 
 - **Pozvánka** je obyčejný odkaz: `https://teplousek.cz/?klic=<klíč>`. Po otevření si
   prohlížeč klíč zapamatuje na 90 dní (cookie) a odkaz se přesměruje na čistou adresu.
@@ -42,13 +63,17 @@ klíčem. Bez klíče ukáže stránku „Web zatím připravujeme“ s políčk
   přístup jedné skupině pak znamená smazat její klíč.
 - **Změna klíčů:** upravte secret `ACCESS_KEYS` a spusťte Actions → Website → Run workflow.
   Zrušený klíč přestane platit hned po nasazení, i těm, kdo už ho mají uložený.
-- **Bez nastavených klíčů** se dovnitř nedostane nikdo. To je záměr: první nasazení nikdy
-  neotevře web omylem.
-- **Vyhledávače:** zamčený web vrací `robots.txt` se zákazem a hlavičku `X-Robots-Tag: noindex`.
+- **Bez nastavených klíčů** se v režimu `private` nedostane dovnitř nikdo.
 
-Je to ochrana před náhodnými návštěvníky a vyhledávači, ne silné zabezpečení: kdo má odkaz,
-může ho poslat dál. Pro neveřejné testování to stačí; na webu nejsou žádná cizí data (deník
-zůstává v prohlížeči návštěvníka).
+V režimu `testing` se klíče nepoužívají a secret `ACCESS_KEYS` není potřeba.
+
+### Vyhledávače
+
+V režimech `testing` i `private` vrací web `robots.txt` se zákazem a hlavičku
+`X-Robots-Tag: noindex`.
+
+Je to ochrana před náhodnými návštěvníky a vyhledávači, ne silné zabezpečení. Na webu nejsou
+žádná cizí data (deník zůstává v prohlížeči návštěvníka).
 
 **Spuštění pro veřejnost:** změňte ve `wrangler.jsonc` `ACCESS_MODE` na `"public"` a pushněte.
 Brána pak propouští vše a přestane přidávat `noindex`. Před tím v `src/lib/domain/data.ts`
@@ -93,14 +118,14 @@ běh workflow selže (stačí ho pak spustit znovu).
    | Zone | Workers Routes | Edit |
 
    Account resources: jen tento účet. Zone resources: Specific zone → `teplousek.cz`.
-7. **Přístupové klíče.** Vygenerujte aspoň jeden (viz výše).
+7. **Přístupové klíče.** Jen pro režim `private`: vygenerujte aspoň jeden (viz výše).
 8. **Secrets.** Repozitář → Settings → Secrets and variables → Actions:
 
    | Secret | Hodnota |
    |---|---|
    | `CLOUDFLARE_ACCOUNT_ID` | ID účtu (přehled zóny, pravý sloupec) |
    | `CLOUDFLARE_API_TOKEN` | Token pro nasazení (6) |
-   | `ACCESS_KEYS` | Přístupové klíče (7) |
+   | `ACCESS_KEYS` | Přístupové klíče (7); jen pro režim `private` |
    | `TF_CLOUDFLARE_API_TOKEN` | Token pro Terraform (4) |
    | `TF_STATE_ACCESS_KEY_ID` | R2 Access Key ID (3) |
    | `TF_STATE_SECRET_ACCESS_KEY` | R2 Secret Access Key (3) |
@@ -121,8 +146,8 @@ běh workflow selže (stačí ho pak spustit znovu).
 12. **Kontrola.**
 
     ```bash
-    curl -sI https://teplousek.cz | head -1                 # 401 (zamčeno)
-    curl -sI 'https://teplousek.cz/?klic=<klíč>' | head -1  # 302
+    curl -s https://teplousek.cz | grep -c 'zkušebním provozu'   # 1 (upozornění)
+    curl -s https://teplousek.cz/robots.txt                     # Disallow: /
     curl -sI https://www.teplousek.cz/denik/ | head -1      # 301 na apex
     ```
 
@@ -141,8 +166,8 @@ make check        # fmt a validate, bez přihlašovacích údajů
 
 `make help` vypíše cíle. Cíl pro apply záměrně chybí: aplikuje merge.
 
-Bránu lze vyzkoušet lokálně: `pnpm build`, do `.dev.vars` napsat
-`ACCESS_KEYS=nejaky-dlouhy-testovaci-klic` a spustit `pnpm exec wrangler dev`.
+Bránu lze vyzkoušet lokálně: `pnpm build` a `pnpm exec wrangler dev`. Pro režim `private`
+napište do `.dev.vars` `ACCESS_KEYS=nejaky-dlouhy-testovaci-klic`.
 
 ## Další domény
 

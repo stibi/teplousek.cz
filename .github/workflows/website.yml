@@ -47,10 +47,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Tests, type check and build (dist/), and a dry run of the Worker bundle.
       - run: pnpm run ci
-      # The access keys of the pre-launch gate (worker/gate.ts) go to the Worker as the
-      # secret ACCESS_KEYS with every deploy, so changing the GitHub secret and re-running
-      # this workflow adds or revokes a key. Without the GitHub secret the Worker keeps
-      # the keys it has; a Worker that never got any lets nobody in.
+      # The access keys of the gate (worker/gate.ts, used only when ACCESS_MODE is
+      # "private") go to the Worker as the secret ACCESS_KEYS with every deploy, so changing
+      # the GitHub secret and re-running this workflow adds or revokes a key. Without the
+      # GitHub secret the Worker keeps the keys it has.
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -63,6 +63,6 @@ jobs:
             pnpm exec wrangler deploy --secrets-file "$secrets_file"
             rm -f "$secrets_file"
           else
-            echo "::warning::The ACCESS_KEYS secret is not set; the Worker keeps its current keys."
+            echo "::notice::The ACCESS_KEYS secret is not set; the Worker keeps its current keys."
             pnpm exec wrangler deploy
           fi
