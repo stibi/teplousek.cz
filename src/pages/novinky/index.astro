@@ -1,0 +1,56 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+
+const entries = (await getCollection('novinky')).sort(
+  (a, b) => b.data.date.getTime() - a.data.date.getTime() || b.id.localeCompare(a.id),
+);
+const items = await Promise.all(
+  entries.map(async (entry) => ({ entry, Content: (await render(entry)).Content })),
+);
+const dateFmt = new Intl.DateTimeFormat('cs-CZ', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+---
+
+<Base title="Co je nového" description="Co se na Teploušku změnilo a zlepšilo.">
+  <h1>Co je nového</h1>
+  <p class="lead">Co se na Teploušku změnilo a zlepšilo, nejnovější nahoře.</p>
+
+  {
+    items.map(({ entry, Content }) => (
+      <article class="card entry">
+        <time datetime={entry.data.date.toISOString().slice(0, 10)}>
+          {dateFmt.format(entry.data.date)}
+        </time>
+        <h2>{entry.data.title}</h2>
+        <Content />
+      </article>
+    ))
+  }
+</Base>
+
+<style>
+  time {
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 700;
+  }
+  .entry h2 {
+    font-size: 1.2rem;
+    margin: 2px 0 8px;
+  }
+  .entry :global(p),
+  .entry :global(ul) {
+    margin: 0;
+  }
+  .entry :global(ul) {
+    padding-left: 1.2em;
+  }
+  .entry :global(li + li) {
+    margin-top: 6px;
+  }
+</style>

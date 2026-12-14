@@ -14,3 +14,10 @@ Přehled projektu a příkazy jsou v README.md, zadání v PROJECT.md.
   (jen `make plan`), aplikuje merge do `main`. `worker/index.ts` smí exportovat jen handler.
 - Na vývojové VM dev server nesleduje změny souborů (limit inotify); po úpravách ho restartuj.
 - Dokumentace Astro: https://docs.astro.build
+- **Novinky** (`/novinky/`): kdo mění něco, co návštěvník uvidí nebo pozná (nová funkce, změna
+  chování či textu, oprava chyby, kterou mohl potkat), přidá ve stejné změně soubor
+  `src/content/novinky/RRRR-MM-DD-kratky-popis.md` s datem nasazení (frontmatter `date`,
+  `title`, pod ním text). Refaktoring, testy, infrastruktura, závislosti a nevydané věci tam
+  nepatří. Pište česky, krátce a pro rodiče: co teď může udělat nebo co se zlepšilo, ne jak je to
+  udělané (bez technických slov a názvů souborů). Jedna změna = jeden soubor; existující záznamy
+  neupravujte, jen opravte zjevnou chybu.

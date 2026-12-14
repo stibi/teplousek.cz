@@ -60,7 +60,11 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
         Teploušek nenahrazuje lékaře ani lékárníka. Vždy si přečtěte příbalový leták. Když si
         nejste jistí, zavolejte dětskému lékaři; v ohrožení života volejte 155.
       </p>
-      <p class="no-print"><a href="/davkovani/prehled/">Použité hodnoty a zdroje</a></p>
+      <p class="no-print">
+        <a href="/davkovani/prehled/">Použité hodnoty a zdroje</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="/novinky/">Co je nového</a>
+      </p>
     </footer>
   </body>
 </html>
@@ -189,6 +193,9 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
   }
   a {
     color: var(--primary);
+  }
+  footer.site .sep {
+    margin: 0 0.5em;
   }
   h1 {
     font-size: clamp(1.8rem, 6vw, 2.4rem);

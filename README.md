@@ -53,6 +53,7 @@ a použije se WASM varianta. Po `pnpm add` ho spusťte ručně.
 | `src/lib/diary/store.ts` | Model dětí a deníků, migrace z v1, úložiště (rozhraní `DiaryStore`, zatím localStorage) |
 | `src/components/` | Svelte komponenty kalkulačky a deníku |
 | `src/pages/` | Stránky (Astro) |
+| `src/content/novinky/` | Novinky pro návštěvníky (`/novinky/`), jeden soubor na záznam |
 | `worker/` | Worker před webem: přístup jen s klíčem, dokud web není veřejný |
 | `infra/` | Terraform pro Cloudflare a GitHub, návod k nasazení |
 | `docs/` | Rešerše a podklady pro lékařskou revizi |
