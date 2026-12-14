@@ -10,9 +10,12 @@ Zadání projektu je v [PROJECT.md](PROJECT.md).
 
 - **Kalkulačka** (`/`) – z hmotnosti dítěte spočítá jednotlivou dávku paracetamolu a ibuprofenu
   a přepočítá ji na ml sirupu, čípky nebo tablety konkrétních přípravků.
-- **Deník** (`/denik/`) – záznam teplot a podaných léků pro více dětí, nápověda, kdy a co lze
-  podat příště (odstupy, střídání látek, denní maximum), tisk přehledu pro lékaře, záloha do
-  souboru. Data zůstávají jen v prohlížeči (localStorage).
+- **Deník** (`/denik/`) – záznam teplot a podaných léků. „Moje děti“ (jméno, váha, nepovinně
+  datum narození) se nastaví jednou a kalkulačka je nabízí také. Každá nemoc má vlastní deník,
+  starší jdou otevřít. Nápověda, kdy a co lze podat příště (odstupy, střídání látek, denní
+  maximum – počítá se ze všech dávek dítěte za 24 h, i z předchozího deníku), tisk přehledu pro
+  lékaře, záloha do souboru. Data zůstávají jen v prohlížeči (localStorage, klíč
+  `teplousek.denik.v2`; starší `v1` se při prvním načtení převede a ponechá jako záloha).
 - **Jak dávkovat** (`/davkovani/`) – texty o správném dávkování a přehled použitých hodnot se
   zdroji.
 
@@ -47,7 +50,7 @@ a použije se WASM varianta. Po `pnpm add` ho spusťte ručně.
 | `src/lib/domain/data.ts` | Jediný zdroj pravdy: látky, přípravky, pravidla a jejich zdroje |
 | `src/lib/domain/dose.ts` | Výpočet dávky a přepočet na přípravek |
 | `src/lib/domain/schedule.ts` | Výpočet času další dávky |
-| `src/lib/diary/store.ts` | Model deníku a úložiště (rozhraní `DiaryStore`, zatím localStorage) |
+| `src/lib/diary/store.ts` | Model dětí a deníků, migrace z v1, úložiště (rozhraní `DiaryStore`, zatím localStorage) |
 | `src/components/` | Svelte komponenty kalkulačky a deníku |
 | `src/pages/` | Stránky (Astro) |
 | `worker/` | Worker před webem: přístup jen s klíčem, dokud web není veřejný |

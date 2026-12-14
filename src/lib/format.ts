@@ -98,3 +98,37 @@ export function toLocalInput(at: number): string {
 export function parseDecimal(text: string): number {
   return Number(String(text).replace(',', '.').trim());
 }
+
+/** Věk v 1. pádě: „5 měsíců“, „2 roky“. */
+export function ageLabel(months: number): string {
+  if (months < 24) {
+    if (months === 1) return '1 měsíc';
+    return months >= 2 && months <= 4 ? `${months} měsíce` : `${months} měsíců`;
+  }
+  const years = Math.floor(months / 12);
+  return years <= 4 ? `${years} roky` : `${years} let`;
+}
+
+const shortDayFmt = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' });
+const shortDayYearFmt = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' });
+
+/** „3. 12.“, u jiného roku než letošního „3. 12. 2025“. */
+export function formatShortDay(at: number, now = Date.now()): string {
+  return new Date(at).getFullYear() === new Date(now).getFullYear()
+    ? shortDayFmt.format(at)
+    : shortDayYearFmt.format(at);
+}
+
+/** Rozsah dnů deníku: „3. 12.“ nebo „3. 12. – 7. 12.“. */
+export function formatDayRange(from: number, to: number, now = Date.now()): string {
+  const a = formatShortDay(from, now);
+  const b = formatShortDay(to, now);
+  return a === b ? a : `${a} – ${b}`;
+}
+
+/** „1 záznam“, „3 záznamy“, „12 záznamů“. */
+export function entriesLabel(count: number): string {
+  if (count === 0) return 'bez záznamů';
+  if (count === 1) return '1 záznam';
+  return count <= 4 ? `${count} záznamy` : `${count} záznamů`;
+}

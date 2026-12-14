@@ -11,6 +11,16 @@
     parseDecimal,
     strengthLabel,
   } from '../lib/format.ts';
+  import {
+    addChild,
+    ageInMonths,
+    confirmWeight,
+    isWeightStale,
+    localStore,
+    updateChild,
+    type Child,
+    type DiaryState,
+  } from '../lib/diary/store.ts';
   import DoseExplain from './DoseExplain.svelte';
   import ProductArt from './ProductArt.svelte';
 
@@ -20,6 +30,9 @@
   let form = $state<ProductForm>('suspension');
   let productId = $state('');
   let weightText = $state('');
+  /** Děti uložené v deníku („moje děti“) a to, které je právě vybrané. */
+  let children = $state<Child[]>([]);
+  let childId = $state('');
 
   // Poslední volbu si pamatujeme – ve čtyři ráno nikdo nechce vybírat lék znovu.
   onMount(() => {
@@ -31,12 +44,16 @@
         form = product.form;
       }
       if (typeof saved?.weight === 'string') weightText = saved.weight;
+      children = localStore.load().children;
+      if (typeof saved?.childId === 'string' && children.some((c) => c.id === saved.childId)) {
+        childId = saved.childId;
+      }
     } catch {
       // bez uložené volby se nic neděje
     }
   });
   $effect(() => {
-    const snapshot = JSON.stringify({ productId, weight: weightText });
+    const snapshot = JSON.stringify({ productId, weight: weightText, childId });
     try {
       localStorage.setItem(STORAGE_KEY, snapshot);
     } catch {
@@ -49,9 +66,45 @@
   const weight = $derived(parseDecimal(weightText));
   const weightValid = $derived(weightText.trim() !== '' && Number.isFinite(weight) && weight >= 2 && weight <= 150);
 
+  const child = $derived(children.find((c) => c.id === childId));
+  const ageMonths = $derived(child?.birthDate ? ageInMonths(child.birthDate, Date.now()) : undefined);
+  /** Váha v poli se liší od uložené váhy vybraného dítěte. */
+  const weightChanged = $derived(!!child && weightValid && Math.abs(weight - child.weightKg) > 1e-9);
+
+  /** Změna dětí jde rovnou do úložiště deníku, aby je deník i kalkulačka viděly stejně. */
+  function updateChildren(change: (state: DiaryState) => void) {
+    const state = localStore.load();
+    change(state);
+    localStore.save(state);
+    children = state.children;
+  }
+
+  function pickChild(c: Child) {
+    childId = c.id;
+    weightText = formatNumber(c.weightKg);
+  }
+
+  function saveWeight() {
+    if (!child || !weightValid) return;
+    const { id, name, birthDate } = child;
+    updateChildren((s) => updateChild(s, id, { name, weightKg: weight, birthDate }, Date.now()));
+  }
+
+  let newChildName = $state<string | null>(null);
+
+  function saveNewChild(event: SubmitEvent) {
+    event.preventDefault();
+    const name = newChildName?.trim();
+    if (!name || !weightValid) return;
+    let id = '';
+    updateChildren((s) => (id = addChild(s, { name, weightKg: weight }, Date.now()).id));
+    childId = id;
+    newChildName = null;
+  }
+
   const result = $derived.by(() => {
     if (!product || !substance || !weightValid) return undefined;
-    const check = eligibility(substance, product, weight, undefined);
+    const check = eligibility(substance, product, weight, ageMonths);
     const range = doseRange(substance, weight);
     const dose = productDose(product, substance, weight);
     if (!check.ok) return { kind: 'blocked' as const, problems: check.problems };
@@ -121,17 +174,56 @@
 
   <div class="step card" id="krok-vaha" class:dim={!product}>
     <h2><span class="num">2</span> Kolik dítě váží?</h2>
+    {#if children.length > 0}
+      <div class="kids" aria-label="Moje děti">
+        {#each children as c (c.id)}
+          <button type="button" class="kid" class:active={c.id === childId} aria-pressed={c.id === childId} onclick={() => pickChild(c)}>
+            <strong>{c.name}</strong>
+            <span>{formatNumber(c.weightKg)} kg</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
     <div class="weight">
       <button type="button" class="round" onclick={() => step(-0.5)} aria-label="Ubrat půl kila">−</button>
       <label class="weight-field">
         <span class="sr">Hmotnost dítěte v kilogramech</span>
-        <input type="text" inputmode="decimal" placeholder="0" bind:value={weightText} autocomplete="off" />
+        <input id="vaha" type="text" inputmode="decimal" placeholder="0" bind:value={weightText} autocomplete="off" />
         <span class="unit">kg</span>
       </label>
       <button type="button" class="round" onclick={() => step(0.5)} aria-label="Přidat půl kila">+</button>
     </div>
     {#if weightText.trim() !== '' && !weightValid}
       <p class="warn">Zadejte hmotnost v kilogramech, například 12,5.</p>
+    {:else if child && weightChanged}
+      <p class="kid-note">
+        <span>{child.name} teď váží {formatNumber(weight)} kg?</span>
+        <button type="button" class="link" onclick={saveWeight}>Uložit novou váhu</button>
+      </p>
+    {:else if child && isWeightStale(child, Date.now())}
+      <p class="kid-note">
+        <span>Platí ještě váha {formatNumber(child.weightKg)} kg?</span>
+        <button type="button" class="link" onclick={() => updateChildren((s) => confirmWeight(s, child.id, Date.now()))}>Ano</button>
+        <button type="button" class="link" onclick={() => document.getElementById('vaha')?.focus()}>Změnit</button>
+      </p>
+    {:else if children.length === 0 && weightValid}
+      {#if newChildName === null}
+        <p class="center">
+          <button type="button" class="link" onclick={() => (newChildName = '')}>Zapamatovat si dítě s touto váhou</button>
+        </p>
+      {:else}
+        <form class="new-kid" onsubmit={saveNewChild}>
+          <label>
+            Jméno dítěte
+            <input type="text" bind:value={newChildName} autocomplete="off" />
+          </label>
+          <div class="new-kid-actions">
+            <button type="submit" class="primary">Uložit</button>
+            <button type="button" onclick={() => (newChildName = null)}>Zrušit</button>
+          </div>
+          <p class="muted small-note">Datum narození můžete doplnit v deníku.</p>
+        </form>
+      {/if}
     {/if}
   </div>
 
@@ -226,7 +318,7 @@
         </ul>
       </div>
 
-      <a class="cta" href={`/denik/?lek=${product.id}`}>Zapsat dávku do deníku</a>
+      <a class="cta" href={`/denik/?lek=${product.id}${child && !weightChanged ? `&dite=${child.id}` : ''}`}>Zapsat dávku do deníku</a>
       <p class="muted center">Deník pohlídá, kdy můžete dát další.</p>
     {/if}
   </div>
@@ -318,6 +410,62 @@
   .chosen .muted {
     display: block;
     margin-bottom: 4px;
+  }
+  .kids {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: -4px 0 16px;
+  }
+  .kid {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 56px;
+    padding: 8px 18px;
+    border-radius: 16px;
+    background: var(--bg);
+    border: 2px solid transparent;
+    line-height: 1.2;
+  }
+  .kid span {
+    color: var(--muted);
+    font-size: 0.92rem;
+    font-weight: 600;
+  }
+  .kid.active {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+  }
+  .kid.active strong {
+    color: var(--primary);
+  }
+  .kid-note {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4px 14px;
+    margin: 14px 0 0;
+    padding: 8px 14px;
+    border-radius: 14px;
+    background: var(--warn-soft);
+  }
+  .kid-note button {
+    min-height: 40px;
+    font-weight: 700;
+  }
+  .new-kid {
+    margin-top: 16px;
+  }
+  .new-kid-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .small-note {
+    margin: 8px 0 0;
+    font-size: 0.9rem;
   }
   .weight {
     display: flex;

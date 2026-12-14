@@ -1,23 +1,43 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { PRODUCTS, RULES, SUBSTANCES, productById, substanceById } from '../lib/domain/data.ts';
-  import { doseRange, formatNumber, productDose } from '../lib/domain/dose.ts';
+  import { doseRange, eligibility, formatNumber, productDose } from '../lib/domain/dose.ts';
   import { nextDose, nextDoses, reasonText } from '../lib/domain/schedule.ts';
   import type { DoseEvent } from '../lib/domain/types.ts';
   import {
+    addChild,
+    ageInMonths,
+    childEntries,
+    confirmWeight,
+    currentIllness,
+    deleteChild,
+    deleteIllness,
     emptyState,
+    illnessEntries,
+    illnessSummary,
+    illnessesOf,
+    isValidBirthDate,
+    isWeightStale,
     localStore,
+    looksLikeNewIllness,
     newId,
     parseState,
+    startIllness,
+    updateChild,
+    type Child,
     type DiaryState,
     type Entry,
-    type Patient,
+    type IllnessSummary,
   } from '../lib/diary/store.ts';
   import {
+    ageLabel,
     amountLabel,
     doseLabel,
+    entriesLabel,
     formatDay,
+    formatDayRange,
     formatDuration,
+    formatShortDay,
     formatTime,
     mgOf,
     parseDecimal,
@@ -36,9 +56,12 @@
   onMount(() => {
     diary = store.load();
     loaded = true;
-    if (diary.patients.length === 0) patientForm = { name: '', weight: '' };
-    // Odkaz z kalkulačky (/denik/?lek=…) předvybere lék.
-    const wanted = new URLSearchParams(location.search).get('lek');
+    if (diary.children.length === 0) childForm = blankChild();
+    const params = new URLSearchParams(location.search);
+    // Odkaz z kalkulačky (/denik/?lek=…&dite=…) předvybere lék a dítě.
+    const wantedChild = params.get('dite');
+    if (wantedChild && diary.children.some((c) => c.id === wantedChild)) diary.activeChildId = wantedChild;
+    const wanted = params.get('lek');
     if (wanted && productById(wanted)) {
       form.productId = wanted;
       prefillAmount();
@@ -51,18 +74,28 @@
     if (loaded) store.save($state.snapshot(diary) as DiaryState);
   });
 
-  const patient = $derived(diary.patients.find((p) => p.id === diary.activePatientId));
-  /** Řádky listu od nejstaršího, jako v tabulce – nové přibývají dole. */
-  const entries = $derived(
-    patient
-      ? diary.entries.filter((e) => e.patientId === patient.id).sort((a, b) => a.at - b.at)
-      : [],
+  const child = $derived(diary.children.find((c) => c.id === diary.activeChildId));
+  const ageMonths = $derived(child?.birthDate ? ageInMonths(child.birthDate, now) : undefined);
+
+  /** Prohlížený starší deník; undefined = aktuální. Neukládá se – po návratu je vždy vidět aktuální. */
+  let viewIllnessId = $state<string | undefined>();
+  const current = $derived(child ? currentIllness(diary, child.id) : undefined);
+  const illness = $derived(
+    (child && diary.illnesses.find((i) => i.id === viewIllnessId && i.childId === child.id)) || current,
   );
+  const isCurrent = $derived(illness !== undefined && illness.id === current?.id);
+  const summary = $derived(illness ? illnessSummary(diary, illness) : undefined);
+
+  /** Řádky listu od nejstaršího, jako v tabulce – nové přibývají dole. */
+  const entries = $derived(illness ? illnessEntries(diary, illness.id) : []);
+  /** Všechny řádky dítěte: odstupy a denní maximum hlídáme i přes hranici deníků. */
+  const allEntries = $derived(child ? childEntries(diary, child.id) : []);
+
   const doseEvents = (list: Entry[]): DoseEvent[] =>
     list.flatMap((e) => (e.dose ? [{ at: e.at, substance: e.dose.substance, mg: e.dose.mg }] : []));
 
   const advice = $derived(
-    patient ? nextDoses(SUBSTANCES, doseEvents(entries), patient.weightKg, RULES, now) : [],
+    child ? nextDoses(SUBSTANCES, doseEvents(allEntries), child.weightKg, RULES, now) : [],
   );
   const lastTemperature = $derived(
     [...entries].reverse().find((e) => e.temperatureC !== undefined && e.at <= now),
@@ -70,7 +103,7 @@
   /** Naposledy použité přípravky tohoto dítěte – nabízíme je jako rychlou volbu. */
   const recentProducts = $derived.by(() => {
     const ids: string[] = [];
-    for (const e of [...entries].reverse()) {
+    for (const e of [...allEntries].reverse()) {
       if (e.dose && !ids.includes(e.dose.productId) && productById(e.dose.productId)) {
         ids.push(e.dose.productId);
       }
@@ -92,50 +125,101 @@
     return out;
   });
 
-  // --- Listy (děti) ---------------------------------------------------------
+  // --- Děti -----------------------------------------------------------------
 
-  let patientForm = $state<{ id?: string; name: string; weight: string } | null>(null);
-  let patientError = $state('');
+  interface ChildForm {
+    id?: string;
+    name: string;
+    weight: string;
+    birthDate: string;
+  }
+  const blankChild = (): ChildForm => ({ name: '', weight: '', birthDate: '' });
 
-  function editPatient(p?: Patient) {
-    patientError = '';
-    patientForm = p ? { id: p.id, name: p.name, weight: formatNumber(p.weightKg) } : { name: '', weight: '' };
+  let childForm = $state<ChildForm | null>(null);
+  let childError = $state('');
+  const todayInput = toLocalInput(Date.now()).slice(0, 10);
+
+  function editChild(c?: Child) {
+    childError = '';
+    childForm = c
+      ? { id: c.id, name: c.name, weight: formatNumber(c.weightKg), birthDate: c.birthDate ?? '' }
+      : blankChild();
   }
 
-  function selectPatient(p: Patient) {
-    if (p.id === diary.activePatientId) return editPatient(p);
-    diary.activePatientId = p.id;
-    patientForm = null;
+  function selectChild(c: Child) {
+    if (c.id === diary.activeChildId) return editChild(c);
+    diary.activeChildId = c.id;
+    childForm = null;
+    viewIllnessId = undefined;
+    showIllnesses = false;
+    newIllnessDismissed = false;
     form = blankEntry();
   }
 
-  function savePatient(event: SubmitEvent) {
+  function saveChild(event: SubmitEvent) {
     event.preventDefault();
-    if (!patientForm) return;
-    const name = patientForm.name.trim();
-    const weightKg = parseDecimal(patientForm.weight);
-    if (!name) return void (patientError = 'Napište prosím jméno dítěte.');
+    if (!childForm) return;
+    const name = childForm.name.trim();
+    const weightKg = parseDecimal(childForm.weight);
+    const birthDate = childForm.birthDate || undefined;
+    if (!name) return void (childError = 'Napište prosím jméno dítěte.');
     if (!Number.isFinite(weightKg) || weightKg < 2 || weightKg > 150) {
-      return void (patientError = 'Napište prosím váhu v kilogramech, například 12,5.');
+      return void (childError = 'Napište prosím váhu v kilogramech, například 12,5.');
     }
-    if (patientForm.id) {
-      const existing = diary.patients.find((p) => p.id === patientForm!.id);
-      if (existing) Object.assign(existing, { name, weightKg });
-    } else {
-      const id = newId();
-      diary.patients.push({ id, name, weightKg });
-      diary.activePatientId = id;
+    if (birthDate && (!isValidBirthDate(birthDate) || birthDate > todayInput || birthDate < '1990-01-01')) {
+      return void (childError = 'Zkontrolujte prosím datum narození.');
     }
-    patientForm = null;
+    const at = Date.now();
+    if (childForm.id) updateChild(diary, childForm.id, { name, weightKg, birthDate }, at);
+    else addChild(diary, { name, weightKg, birthDate }, at);
+    childForm = null;
     prefillAmount();
   }
 
-  function deletePatient(p: Patient) {
-    if (!confirm(`Opravdu smazat list „${p.name}“ se všemi záznamy?`)) return;
-    diary.entries = diary.entries.filter((e) => e.patientId !== p.id);
-    diary.patients = diary.patients.filter((x) => x.id !== p.id);
-    diary.activePatientId = diary.patients[0]?.id;
-    patientForm = diary.patients.length === 0 ? { name: '', weight: '' } : null;
+  function removeChild(c: Child) {
+    if (!confirm(`Opravdu smazat ${c.name} se všemi deníky a záznamy?`)) return;
+    deleteChild(diary, c.id);
+    viewIllnessId = undefined;
+    childForm = diary.children.length === 0 ? blankChild() : null;
+  }
+
+  // --- Deníky (nemoci) ------------------------------------------------------
+
+  let showIllnesses = $state(false);
+  let newIllnessDismissed = $state(false);
+
+  const illnessList = $derived<IllnessSummary[]>(
+    child ? illnessesOf(diary, child.id).map((i) => illnessSummary(diary, i)) : [],
+  );
+
+  function rangeLabel(s: IllnessSummary): string {
+    if (s.from === undefined || s.to === undefined) return `od ${formatShortDay(s.illness.startedAt, now)}`;
+    return s.illness.id === current?.id
+      ? `od ${formatShortDay(s.from, now)}`
+      : formatDayRange(s.from, s.to, now);
+  }
+
+  function newIllness() {
+    if (!child) return;
+    startIllness(diary, child.id, Date.now());
+    viewIllnessId = undefined;
+    showIllnesses = false;
+    newIllnessDismissed = true;
+    form = blankEntry();
+  }
+
+  function openIllness(id: string) {
+    viewIllnessId = id === current?.id ? undefined : id;
+    showIllnesses = false;
+    form = blankEntry();
+  }
+
+  function removeIllness() {
+    if (!illness || !summary) return;
+    if (!confirm(`Smazat deník ${rangeLabel(summary)} (${entriesLabel(summary.count)})?`)) return;
+    deleteIllness(diary, illness.id, Date.now());
+    viewIllnessId = undefined;
+    form = blankEntry();
   }
 
   // --- Nový řádek -----------------------------------------------------------
@@ -154,6 +238,10 @@
   let form = $state<EntryForm>(blankEntry());
   let formError = $state('');
 
+  const offerNewIllness = $derived(
+    !!child && isCurrent && !newIllnessDismissed && !form.id && looksLikeNewIllness(diary, child.id, now),
+  );
+
   const formProduct = $derived(form.productId ? productById(form.productId) : undefined);
   const formSubstance = $derived(formProduct ? substanceById(formProduct.substance) : undefined);
   const formAmount = $derived(parseDecimal(form.amount));
@@ -162,29 +250,32 @@
   );
   const formAt = $derived(form.at === '' ? now : new Date(form.at).getTime());
   const formRecommended = $derived(
-    patient && formProduct && formSubstance ? productDose(formProduct, formSubstance, patient.weightKg) : undefined,
+    child && formProduct && formSubstance ? productDose(formProduct, formSubstance, child.weightKg) : undefined,
   );
 
   /** Upozornění k zapisované dávce. Zápis neblokují – deník zaznamenává, co se stalo. */
   const formWarnings = $derived.by(() => {
     const warnings: string[] = [];
-    if (!patient || !formProduct || !formSubstance || formMg === undefined) return warnings;
-    const range = doseRange(formSubstance, patient.weightKg);
+    if (!child || !formProduct || !formSubstance) return warnings;
+    const check = eligibility(formSubstance, formProduct, child.weightKg, ageMonths);
+    if (!check.ok) warnings.push(`${check.problems.join(' ')} Poraďte se prosím s lékařem.`);
+    if (formMg === undefined) return warnings;
+    const range = doseRange(formSubstance, child.weightKg);
     if (formMg > range.maxMg + 0.01) {
       warnings.push(
-        `To je víc než doporučená dávka pro ${formatNumber(patient.weightKg)} kg (nejvýše ${formatNumber(range.maxMg, 0)} mg).`,
+        `To je víc než doporučená dávka pro ${formatNumber(child.weightKg)} kg (nejvýše ${formatNumber(range.maxMg, 0)} mg).`,
       );
     }
     if (Number.isFinite(formAt)) {
-      const others = entries.filter((e) => e.id !== form.id);
-      const check = nextDose(formSubstance, doseEvents(others), patient.weightKg, RULES, formAt);
-      if (!check.availableNow) {
+      const others = allEntries.filter((e) => e.id !== form.id);
+      const next = nextDose(formSubstance, doseEvents(others), child.weightKg, RULES, formAt);
+      if (!next.availableNow) {
         warnings.push(
-          `Na ${formSubstance.name.toLowerCase()} je ještě brzy. Další dávka je možná v ${formatTime(check.availableAt)} (${check.blockedBy.map(reasonText).join(', ')}).`,
+          `Na ${formSubstance.name.toLowerCase()} je ještě brzy. Další dávka je možná v ${formatTime(next.availableAt)} (${next.blockedBy.map(reasonText).join(', ')}).`,
         );
-      } else if (formMg > check.remainingDailyMg + 0.01) {
+      } else if (formMg > next.remainingDailyMg + 0.01) {
         warnings.push(
-          `Touto dávkou by dítě dostalo víc, než je maximum za 24 hodin (zbývá ${formatNumber(check.remainingDailyMg, 0)} mg).`,
+          `Touto dávkou by dítě dostalo víc, než je maximum za 24 hodin (zbývá ${formatNumber(next.remainingDailyMg, 0)} mg).`,
         );
       }
     }
@@ -204,7 +295,7 @@
 
   function saveEntry(event: SubmitEvent) {
     event.preventDefault();
-    if (!patient) return;
+    if (!child || !illness) return;
     formError = '';
     const at = form.at === '' ? Date.now() : new Date(form.at).getTime();
     if (!Number.isFinite(at)) return void (formError = 'Zkontrolujte prosím čas.');
@@ -228,7 +319,9 @@
       return void (formError = 'Vyplňte teplotu nebo lék.');
     }
 
-    const entry: Entry = { id: form.id ?? newId(), patientId: patient.id, at, temperatureC, dose, note };
+    // Upravovaný řádek zůstává ve svém deníku, nový jde do právě otevřeného.
+    const existing = diary.entries.find((e) => e.id === form.id);
+    const entry: Entry = { id: form.id ?? newId(), illnessId: existing?.illnessId ?? illness.id, at, temperatureC, dose, note };
     const index = diary.entries.findIndex((e) => e.id === entry.id);
     if (index >= 0) diary.entries[index] = entry;
     else diary.entries.push(entry);
@@ -246,7 +339,9 @@
       amount: e.dose ? formatNumber(e.dose.amount, 2) : '',
       note: e.note ?? '',
     };
-    document.getElementById('zaznam')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    requestAnimationFrame(() =>
+      document.getElementById('zaznam')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    );
   }
 
   function deleteEntry() {
@@ -280,11 +375,12 @@
     importError = '';
     try {
       const next = parseState(JSON.parse(await file.text()));
-      if (diary.patients.length > 0 && !confirm('Obnovení nahradí všechny záznamy v tomto prohlížeči. Pokračovat?')) {
+      if (diary.children.length > 0 && !confirm('Obnovení nahradí všechny děti a záznamy v tomto prohlížeči. Pokračovat?')) {
         return;
       }
       diary = next;
-      patientForm = null;
+      childForm = null;
+      viewIllnessId = undefined;
     } catch (error) {
       importError = error instanceof Error ? error.message : 'Soubor se nepodařilo načíst.';
     }
@@ -294,41 +390,117 @@
 {#if !loaded}
   <p class="muted">Otevírám deník…</p>
 {:else}
-  {#if patientForm}
-    <form class="card patient-form no-print" onsubmit={savePatient}>
-      {#if diary.patients.length === 0}
+  {#if childForm}
+    <form class="card child-form no-print" onsubmit={saveChild}>
+      {#if diary.children.length === 0}
         <h2>Pro koho deník povedeme?</h2>
-        <p class="muted">Každé dítě má svůj list. Podle váhy deník hlídá správné dávky.</p>
+        <p class="muted">Dítě si zapamatujeme. Podle váhy deník i kalkulačka hlídají správné dávky.</p>
       {:else}
-        <h2>{patientForm.id ? 'Upravit list' : 'Nový list'}</h2>
+        <h2>{childForm.id ? 'Upravit dítě' : 'Další dítě'}</h2>
       {/if}
       <label>
         Jméno dítěte
-        <input type="text" bind:value={patientForm.name} autocomplete="off" />
+        <input type="text" bind:value={childForm.name} autocomplete="off" />
       </label>
       <label>
         Váha (kg)
-        <input type="text" inputmode="decimal" placeholder="12,5" bind:value={patientForm.weight} autocomplete="off" />
+        <input type="text" inputmode="decimal" placeholder="12,5" bind:value={childForm.weight} autocomplete="off" />
       </label>
-      {#if patientError}<p class="warn">{patientError}</p>{/if}
+      <label>
+        Datum narození <span class="muted">(nepovinné)</span>
+        <input type="date" max={todayInput} bind:value={childForm.birthDate} />
+      </label>
+      <p class="muted small">Podle věku upozorníme na léky, které jsou pro dítě ještě brzy.</p>
+      {#if childError}<p class="warn">{childError}</p>{/if}
       <div class="actions">
-        <button type="submit" class="primary">{patientForm.id ? 'Uložit' : 'Založit list'}</button>
-        {#if diary.patients.length > 0}
-          <button type="button" onclick={() => (patientForm = null)}>Zrušit</button>
+        <button type="submit" class="primary">{childForm.id ? 'Uložit' : 'Uložit dítě'}</button>
+        {#if diary.children.length > 0}
+          <button type="button" onclick={() => (childForm = null)}>Zrušit</button>
         {/if}
-        {#if patientForm.id && patient}
-          <button type="button" class="link danger-link" onclick={() => deletePatient(patient)}>Smazat list</button>
+        {#if childForm.id && child}
+          <button type="button" class="link danger-link" onclick={() => removeChild(child)}>Smazat dítě</button>
         {/if}
       </div>
     </form>
   {/if}
 
-  {#if patient}
-    <div class="sheet-title">
-      <h1>{patient.name}</h1>
-      <span class="muted">{formatNumber(patient.weightKg)} kg</span>
-      <button type="button" class="link no-print" onclick={() => editPatient(patient)}>upravit</button>
+  {#if child && illness && summary}
+    <p class="print-only">
+      <strong>{child.name}</strong> · {formatNumber(child.weightKg)} kg{#if ageMonths !== undefined}
+        · {ageLabel(ageMonths)}{/if}
+      {#if summary.from !== undefined && summary.to !== undefined}
+        · {formatDayRange(summary.from, summary.to, now)}
+      {/if}
+    </p>
+
+    <div class="sheet-title no-print">
+      <h1>{child.name}</h1>
+      <span class="muted">
+        {formatNumber(child.weightKg)} kg{#if ageMonths !== undefined} · {ageLabel(ageMonths)}{/if}
+      </span>
+      <button type="button" class="link" onclick={() => editChild(child)}>upravit</button>
     </div>
+
+    {#if isWeightStale(child, now) && !childForm}
+      <p class="weight-check no-print">
+        <span>Platí ještě váha {formatNumber(child.weightKg)} kg?</span>
+        <button type="button" class="link" onclick={() => confirmWeight(diary, child.id, Date.now())}>Ano</button>
+        <button type="button" class="link" onclick={() => editChild(child)}>Změnit</button>
+      </p>
+    {/if}
+
+    <div class="illness-bar no-print">
+      <button
+        type="button"
+        class="illness-switch"
+        aria-expanded={showIllnesses}
+        onclick={() => (showIllnesses = !showIllnesses)}
+      >
+        <span>{isCurrent ? 'Nemoc' : 'Starší nemoc'} {rangeLabel(summary)}</span>
+        <span class="chevron" aria-hidden="true">{showIllnesses ? '▴' : '▾'}</span>
+      </button>
+    </div>
+
+    {#if showIllnesses}
+      <div class="card illness-list no-print">
+        <button type="button" class="primary new-illness" onclick={newIllness}>+ Nová nemoc</button>
+        <ul>
+          {#each illnessList as s (s.illness.id)}
+            <li>
+              <button
+                type="button"
+                class="illness-item"
+                class:active={s.illness.id === illness.id}
+                onclick={() => openIllness(s.illness.id)}
+              >
+                <span>
+                  {rangeLabel(s)}
+                  {#if s.illness.id === current?.id}<span class="badge">aktuální</span>{/if}
+                </span>
+                <span class="muted">{entriesLabel(s.count)}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
+    {#if !isCurrent}
+      <div class="old-banner no-print">
+        <span>Prohlížíte starší nemoc.</span>
+        <button type="button" class="primary" onclick={() => openIllness(current!.id)}>Zpět na aktuální</button>
+      </div>
+    {/if}
+
+    {#if offerNewIllness && summary.to !== undefined}
+      <div class="card prompt no-print">
+        <p><strong>Poslední záznam: {formatDay(summary.to)}</strong><br />Je to nová nemoc?</p>
+        <div class="actions">
+          <button type="button" class="primary" onclick={newIllness}>Začít nový deník</button>
+          <button type="button" onclick={() => (newIllnessDismissed = true)}>Pokračovat v tomto</button>
+        </div>
+      </div>
+    {/if}
 
     <div class="sheet-wrap">
       <table class="sheet">
@@ -379,7 +551,7 @@
               </tr>
             {/if}
           {/each}
-          {#each Array(EMPTY_ROWS) as _, i}
+          {#each Array(isCurrent ? EMPTY_ROWS : 0) as _, i}
             <tr class="blank">
               <td class="gutter">{entries.length + i + 1}</td>
               <td></td><td></td><td></td><td></td><td class="col-note"></td>
@@ -390,119 +562,123 @@
     </div>
     {#if entries.length > 0}
       <p class="muted tip no-print">Ťuknutím na řádek ho upravíte.</p>
+    {:else if !isCurrent}
+      <p class="muted tip no-print">V tomto deníku nejsou žádné záznamy.</p>
     {/if}
 
-    <form class="card entry-form no-print" id="zaznam" onsubmit={saveEntry}>
-      {#if !form.id}
-        <div class="advice" aria-live="polite">
-          <h2>Co můžete podat teď</h2>
-          <ul>
-            {#each advice as a}
-              {@const substance = substanceById(a.substance)}
-              {@const tooLight = patient.weightKg < substance.minWeightKg}
-              <li class:ready={a.availableNow && !tooLight}>
-                <span class="dot" aria-hidden="true"></span>
-                <span>
-                  <strong>{substance.name}</strong>
-                  {#if tooLight}
-                    – jen po poradě s lékařem
-                  {:else if a.availableNow}
-                    – můžete hned
-                  {:else}
-                    – až v <strong>{formatTime(a.availableAt)}</strong>
-                    <span class="muted">(za {formatDuration(a.availableAt - now)})</span>
-                  {/if}
-                </span>
-              </li>
-            {/each}
-          </ul>
-          {#if lastTemperature?.temperatureC !== undefined && lastTemperature.temperatureC >= RULES.highFeverC}
-            <p class="danger">
-              Teplota {formatNumber(RULES.highFeverC)} °C a víc je vždy vážná. Zavolejte prosím hned lékaři.
-            </p>
-          {/if}
-        </div>
-      {/if}
+    {#if isCurrent || form.id}
+      <form class="card entry-form no-print" id="zaznam" onsubmit={saveEntry}>
+        {#if !form.id}
+          <div class="advice" aria-live="polite">
+            <h2>Co můžete podat teď</h2>
+            <ul>
+              {#each advice as a}
+                {@const substance = substanceById(a.substance)}
+                {@const allowed = eligibility(substance, undefined, child.weightKg, ageMonths).ok}
+                <li class:ready={a.availableNow && allowed}>
+                  <span class="dot" aria-hidden="true"></span>
+                  <span>
+                    <strong>{substance.name}</strong>
+                    {#if !allowed}
+                      – jen po poradě s lékařem
+                    {:else if a.availableNow}
+                      – můžete hned
+                    {:else}
+                      – až v <strong>{formatTime(a.availableAt)}</strong>
+                      <span class="muted">(za {formatDuration(a.availableAt - now)})</span>
+                    {/if}
+                  </span>
+                </li>
+              {/each}
+            </ul>
+            {#if lastTemperature?.temperatureC !== undefined && lastTemperature.temperatureC >= RULES.highFeverC}
+              <p class="danger">
+                Teplota {formatNumber(RULES.highFeverC)} °C a víc je vždy vážná. Zavolejte prosím hned lékaři.
+              </p>
+            {/if}
+          </div>
+        {/if}
 
-      <h2>{form.id ? 'Upravit řádek' : 'Přidat řádek'}</h2>
+        <h2>{form.id ? 'Upravit řádek' : 'Přidat řádek'}</h2>
 
-      <label>
-        Teplota (°C)
-        <input type="text" inputmode="decimal" placeholder="38,5" bind:value={form.temperature} autocomplete="off" />
-      </label>
-
-      <label for="lek">Podaný lék</label>
-      {#if recentProducts.length > 0 && !form.id}
-        <div class="quick">
-          {#each recentProducts as p}
-            <button type="button" class:active={form.productId === p.id} onclick={() => pickProduct(p.id)}>
-              {p.name}
-            </button>
-          {/each}
-        </div>
-      {/if}
-      <select id="lek" bind:value={form.productId} onchange={prefillAmount}>
-        <option value="">žádný, jen měřím teplotu</option>
-        {#each SUBSTANCES as s}
-          <optgroup label={s.name}>
-            {#each PRODUCTS.filter((p) => p.substance === s.id) as p}
-              <option value={p.id}>{p.name} ({strengthLabel(p)})</option>
-            {/each}
-          </optgroup>
-        {/each}
-      </select>
-
-      {#if formProduct}
         <label>
-          Kolik ({unitLabel(formProduct, 2)})
-          <input type="text" inputmode="decimal" bind:value={form.amount} autocomplete="off" />
+          Teplota (°C)
+          <input type="text" inputmode="decimal" placeholder="38,5" bind:value={form.temperature} autocomplete="off" />
         </label>
-        <p class="muted small">
-          {#if formRecommended && formRecommended.kind !== 'unsuitable'}
-            Správná dávka pro {formatNumber(patient.weightKg)} kg: {doseLabel(formProduct, formRecommended)}.
-          {:else if formRecommended}
-            Tento lék se pro {formatNumber(patient.weightKg)} kg nehodí.
+
+        <label for="lek">Podaný lék</label>
+        {#if recentProducts.length > 0 && !form.id}
+          <div class="quick">
+            {#each recentProducts as p}
+              <button type="button" class:active={form.productId === p.id} onclick={() => pickProduct(p.id)}>
+                {p.name}
+              </button>
+            {/each}
+          </div>
+        {/if}
+        <select id="lek" bind:value={form.productId} onchange={prefillAmount}>
+          <option value="">žádný, jen měřím teplotu</option>
+          {#each SUBSTANCES as s}
+            <optgroup label={s.name}>
+              {#each PRODUCTS.filter((p) => p.substance === s.id) as p}
+                <option value={p.id}>{p.name} ({strengthLabel(p)})</option>
+              {/each}
+            </optgroup>
+          {/each}
+        </select>
+
+        {#if formProduct}
+          <label>
+            Kolik ({unitLabel(formProduct, 2)})
+            <input type="text" inputmode="decimal" bind:value={form.amount} autocomplete="off" />
+          </label>
+          <p class="muted small">
+            {#if formRecommended && formRecommended.kind !== 'unsuitable'}
+              Správná dávka pro {formatNumber(child.weightKg)} kg: {doseLabel(formProduct, formRecommended)}.
+            {:else if formRecommended}
+              Tento lék se pro {formatNumber(child.weightKg)} kg nehodí.
+            {/if}
+          </p>
+        {/if}
+
+        <label>
+          Čas
+          {#if form.at === ''}
+            <span class="now">
+              teď ({formatTime(now)})
+              <button type="button" class="link" onclick={() => (form.at = toLocalInput(Date.now()))}>změnit</button>
+            </span>
+          {:else}
+            <input type="datetime-local" bind:value={form.at} />
           {/if}
-        </p>
-      {/if}
+        </label>
 
-      <label>
-        Čas
-        {#if form.at === ''}
-          <span class="now">
-            teď ({formatTime(now)})
-            <button type="button" class="link" onclick={() => (form.at = toLocalInput(Date.now()))}>změnit</button>
-          </span>
-        {:else}
-          <input type="datetime-local" bind:value={form.at} />
-        {/if}
-      </label>
+        <label>
+          Poznámka <span class="muted">(nepovinné)</span>
+          <input type="text" bind:value={form.note} autocomplete="off" />
+        </label>
 
-      <label>
-        Poznámka <span class="muted">(nepovinné)</span>
-        <input type="text" bind:value={form.note} autocomplete="off" />
-      </label>
+        {#each formWarnings as w}<p class="warn">{w}</p>{/each}
+        {#if formError}<p class="danger">{formError}</p>{/if}
 
-      {#each formWarnings as w}<p class="warn">{w}</p>{/each}
-      {#if formError}<p class="danger">{formError}</p>{/if}
-
-      <div class="actions">
-        <button type="submit" class="primary grow">{form.id ? 'Uložit změny' : 'Zapsat'}</button>
-        {#if form.id}
-          <button type="button" onclick={() => (form = blankEntry())}>Zrušit</button>
-          <button type="button" class="link danger-link" onclick={deleteEntry}>Smazat řádek</button>
-        {/if}
-      </div>
-    </form>
+        <div class="actions">
+          <button type="submit" class="primary grow">{form.id ? 'Uložit změny' : 'Zapsat'}</button>
+          {#if form.id}
+            <button type="button" onclick={() => (form = blankEntry())}>Zrušit</button>
+            <button type="button" class="link danger-link" onclick={deleteEntry}>Smazat řádek</button>
+          {/if}
+        </div>
+      </form>
+    {/if}
   {/if}
 
   <details class="more no-print">
     <summary>Tisk a záloha</summary>
     <div class="actions">
-      {#if patient && entries.length > 0}
+      {#if child && entries.length > 0}
         <button type="button" onclick={() => window.print()}>Vytisknout pro lékaře</button>
       {/if}
-      {#if diary.patients.length > 0}
+      {#if diary.children.length > 0}
         <button type="button" onclick={exportData}>Uložit zálohu</button>
       {/if}
       <label class="file">
@@ -511,18 +687,21 @@
       </label>
     </div>
     {#if importError}<p class="danger">{importError}</p>{/if}
+    {#if child && illness && !isCurrent}
+      <p><button type="button" class="link danger-link" onclick={removeIllness}>Smazat tento starší deník</button></p>
+    {/if}
     <p class="muted small">
       Záznamy zůstávají jen v tomto telefonu nebo počítači, nikam se neposílají. Když smažete data
       prohlížeče, zmizí – proto si je můžete uložit do souboru.
     </p>
   </details>
 
-  {#if diary.patients.length > 0}
-    <nav class="tabs no-print" aria-label="Listy">
-      <button type="button" class="add" onclick={() => editPatient()} aria-label="Přidat list pro další dítě">+</button>
-      {#each diary.patients as p}
-        <button type="button" class="tab" class:active={p.id === diary.activePatientId} onclick={() => selectPatient(p)}>
-          {p.name}
+  {#if diary.children.length > 0}
+    <nav class="tabs no-print" aria-label="Moje děti">
+      <button type="button" class="add" onclick={() => editChild()} aria-label="Přidat další dítě">+</button>
+      {#each diary.children as c (c.id)}
+        <button type="button" class="tab" class:active={c.id === diary.activeChildId} onclick={() => selectChild(c)}>
+          {c.name}
         </button>
       {/each}
     </nav>
@@ -532,7 +711,7 @@
 <style>
   h2,
   .entry-form h2,
-  .patient-form h2 {
+  .child-form h2 {
     margin: 0 0 8px;
     font-size: 1.2rem;
   }
@@ -545,6 +724,117 @@
   .sheet-title h1 {
     margin: 0;
     font-size: 1.7rem;
+  }
+
+  .sheet-title + .weight-check {
+    margin-top: -4px;
+  }
+  .weight-check {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    margin: 0 0 10px;
+    padding: 8px 14px;
+    border-radius: 14px;
+    background: var(--warn-soft);
+    color: var(--text);
+  }
+  .weight-check button {
+    min-height: 40px;
+    font-weight: 700;
+  }
+
+  /* --- Deníky (nemoci) --- */
+  .illness-bar {
+    margin: 0 0 10px;
+  }
+  .illness-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: 700;
+  }
+  .chevron {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .illness-list {
+    margin-bottom: 14px;
+  }
+  .new-illness {
+    width: 100%;
+    min-height: 54px;
+  }
+  .illness-list ul {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .illness-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--bg);
+    border: 2px solid transparent;
+    color: var(--text);
+    text-align: left;
+  }
+  .illness-item.active {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .illness-item .muted {
+    font-weight: 600;
+    font-size: 0.92rem;
+    white-space: nowrap;
+  }
+  .badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-size: 0.78rem;
+    vertical-align: 2px;
+  }
+  .old-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 10px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--primary-soft);
+    font-weight: 700;
+  }
+  .old-banner button {
+    min-height: 44px;
+  }
+  .prompt {
+    margin-bottom: 14px;
+  }
+  .prompt p {
+    margin: 0;
+    font-size: 1.08rem;
+  }
+  .prompt .actions {
+    margin-top: 12px;
   }
 
   /* --- Tabulka ve stylu tabulkového procesoru --- */
