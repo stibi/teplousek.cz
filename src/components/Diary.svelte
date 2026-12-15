@@ -140,15 +140,20 @@
   let childError = $state('');
   const todayInput = toLocalInput(Date.now()).slice(0, 10);
 
+  /** Rozbalený výběr dítěte pod jménem (jen když je dětí víc). */
+  let showChildren = $state(false);
+
   function editChild(c?: Child) {
     childError = '';
+    showChildren = false;
     childForm = c
       ? { id: c.id, name: c.name, weight: formatNumber(c.weightKg), birthDate: c.birthDate ?? '' }
       : blankChild();
   }
 
   function selectChild(c: Child) {
-    if (c.id === diary.activeChildId) return editChild(c);
+    showChildren = false;
+    if (c.id === diary.activeChildId) return;
     diary.activeChildId = c.id;
     childForm = null;
     viewIllnessId = undefined;
@@ -435,12 +440,52 @@
     </p>
 
     <div class="sheet-title no-print">
-      <h1>{child.name}</h1>
+      {#if diary.children.length > 1}
+        <h1>
+          <button
+            type="button"
+            class="child-switch"
+            aria-expanded={showChildren}
+            aria-label={`${child.name} – vybrat jiné dítě`}
+            onclick={() => (showChildren = !showChildren)}
+          >
+            <span>{child.name}</span>
+            <span class="chevron" aria-hidden="true">{showChildren ? '▴' : '▾'}</span>
+          </button>
+        </h1>
+      {:else}
+        <h1>{child.name}</h1>
+      {/if}
       <span class="muted">
         {formatNumber(child.weightKg)} kg{#if ageMonths !== undefined} · {ageLabel(ageMonths)}{/if}
       </span>
       <button type="button" class="link" onclick={() => editChild(child)}>upravit</button>
+      {#if diary.children.length === 1}
+        <button type="button" class="link add-child" onclick={() => editChild()}>+ další dítě</button>
+      {/if}
     </div>
+
+    {#if showChildren}
+      <div class="card child-list no-print">
+        <ul>
+          {#each diary.children as c (c.id)}
+            <li>
+              <button
+                type="button"
+                class="illness-item"
+                class:active={c.id === child.id}
+                aria-current={c.id === child.id ? 'true' : undefined}
+                onclick={() => selectChild(c)}
+              >
+                <span>{c.name}</span>
+                <span class="muted">{formatNumber(c.weightKg)} kg</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+        <button type="button" class="add-child-row" onclick={() => editChild()}>+ Přidat další dítě</button>
+      </div>
+    {/if}
 
     {#if isWeightStale(child, now) && !childForm}
       <p class="weight-check no-print">
@@ -700,17 +745,6 @@
       prohlížeče, zmizí – proto si je můžete uložit do souboru.
     </p>
   </details>
-
-  {#if diary.children.length > 0}
-    <nav class="tabs no-print" aria-label="Moje děti">
-      <button type="button" class="add" onclick={() => editChild()} aria-label="Přidat další dítě">+</button>
-      {#each diary.children as c (c.id)}
-        <button type="button" class="tab" class:active={c.id === diary.activeChildId} onclick={() => selectChild(c)}>
-          {c.name}
-        </button>
-      {/each}
-    </nav>
-  {/if}
 {/if}
 
 <style>
@@ -723,12 +757,60 @@
   .sheet-title {
     display: flex;
     align-items: baseline;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 4px 12px;
     margin: 12px 0 10px;
+  }
+  .sheet-title .muted {
+    white-space: nowrap;
   }
   .sheet-title h1 {
     margin: 0;
     font-size: 1.7rem;
+  }
+
+  .child-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin: -6px 0 -6px -12px;
+    padding: 4px 12px;
+    border-radius: 14px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  .child-switch:hover,
+  .child-switch[aria-expanded='true'] {
+    background: var(--surface-2);
+  }
+  .child-switch .chevron {
+    font-size: 1rem;
+  }
+  .add-child {
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .child-list {
+    margin-bottom: 14px;
+  }
+  .child-list ul {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .add-child-row {
+    width: 100%;
+    min-height: 52px;
+    border-radius: 14px;
+    background: none;
+    border: 2px dashed var(--border);
+    color: var(--primary);
+    font-weight: 700;
   }
 
   .sheet-title + .weight-check {
@@ -1040,37 +1122,6 @@
     display: none;
   }
 
-  /* --- Záložky listů dole --- */
-  .tabs {
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    display: flex;
-    align-items: stretch;
-    gap: 2px;
-    margin: 24px -16px 0;
-    padding: 0 12px;
-    padding-bottom: env(safe-area-inset-bottom);
-    background: var(--surface-2);
-    border-top: 1px solid var(--border);
-    overflow-x: auto;
-  }
-  .tabs button {
-    background: none;
-    border-radius: 0;
-    min-height: 52px;
-    white-space: nowrap;
-    color: var(--muted);
-  }
-  .tabs .add {
-    font-size: 1.5rem;
-    padding: 0 16px;
-  }
-  .tabs .tab.active {
-    background: var(--surface);
-    color: var(--primary);
-    box-shadow: inset 0 -3px 0 var(--primary);
-  }
   @media print {
     .sheet tr.blank,
     .gutter {
