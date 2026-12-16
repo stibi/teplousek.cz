@@ -21,6 +21,7 @@
     type Child,
     type DiaryState,
   } from '../lib/diary/store.ts';
+  import { track } from '../lib/telemetry/track.ts';
   import DoseExplain from './DoseExplain.svelte';
   import ProductArt from './ProductArt.svelte';
 
@@ -122,8 +123,19 @@
     };
   });
 
+  // Které léky a výsledky se používají (src/lib/telemetry/events.ts); každý jen jednou.
+  const reported = new Set<string>();
+  $effect(() => {
+    if (!result || !productId) return;
+    const key = `${productId}:${result.kind}`;
+    if (reported.has(key)) return;
+    reported.add(key);
+    track('calc_result', { product: productId, result: result.kind });
+  });
+
   function choose(id: string) {
     productId = id;
+    track('calc_product', { product: id });
     requestAnimationFrame(() =>
       document.getElementById('krok-vaha')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
     );

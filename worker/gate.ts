@@ -17,7 +17,7 @@
 //
 // Brána také počítá zobrazení stránek (worker/stats.ts), ve všech režimech.
 
-import { record, type StatsDataset } from './stats.ts';
+import { EVENT_PATH, handleEvent, record, type StatsDataset } from './stats.ts';
 
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -203,6 +203,9 @@ function counted(env: Env, event: 'locked' | 'consent_shown' | 'consent_accepted
 }
 
 export async function handle(request: Request, env: Env): Promise<Response> {
+  // Události ze stránky (src/lib/telemetry/) ve všech režimech; obsah webu nevydávají.
+  if (new URL(request.url).pathname === EVENT_PATH) return handleEvent(request, env.STATS);
+
   if (env.ACCESS_MODE === 'public') {
     const response = await env.ASSETS.fetch(request);
     record(env.STATS, 'page', request, response);

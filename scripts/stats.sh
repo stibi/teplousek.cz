@@ -56,6 +56,16 @@ query "Odkud přišli" "zdroj	počet" "
   FROM teplousek_stats WHERE ${where} AND blob5 != ''
   GROUP BY source ORDER BY n DESC LIMIT 15"
 
+query "Co lidé dělají" "událost	údaj	údaj	počet" "
+  SELECT blob6 AS action, blob7 AS d1, blob8 AS d2, SUM(_sample_interval) AS n
+  FROM teplousek_stats WHERE ${where} AND blob1 = 'ui' AND blob6 != 'js_error'
+  GROUP BY action, d1, d2 ORDER BY action, n DESC LIMIT 60"
+
+query "Chyby v prohlížeči" "druh	soubor	řádek	stránka	počet" "
+  SELECT blob7 AS type, blob8 AS file, blob9 AS line, blob2 AS page, SUM(_sample_interval) AS n
+  FROM teplousek_stats WHERE ${where} AND blob1 = 'ui' AND blob6 = 'js_error'
+  GROUP BY type, file, line, page ORDER BY n DESC LIMIT 20"
+
 query "Země" "země	zobrazení" "
   SELECT blob3 AS country, SUM(_sample_interval) AS n
   FROM teplousek_stats WHERE ${where} AND blob1 = 'page'

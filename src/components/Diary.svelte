@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import DoseClock from './DoseClock.svelte';
+  import { track } from '../lib/telemetry/track.ts';
   import { PRODUCTS, RULES, SUBSTANCES, productById, substanceById } from '../lib/domain/data.ts';
   import { doseRange, eligibility, formatNumber, productDose } from '../lib/domain/dose.ts';
   import { nextDose, nextDoses, reasonText } from '../lib/domain/schedule.ts';
@@ -177,7 +178,10 @@
     }
     const at = Date.now();
     if (childForm.id) updateChild(diary, childForm.id, { name, weightKg, birthDate }, at);
-    else addChild(diary, { name, weightKg, birthDate }, at);
+    else {
+      addChild(diary, { name, weightKg, birthDate }, at);
+      track('diary_child_added');
+    }
     childForm = null;
     prefillAmount();
   }
@@ -208,6 +212,7 @@
   function newIllness() {
     if (!child) return;
     startIllness(diary, child.id, Date.now());
+    track('diary_illness_started');
     viewIllnessId = undefined;
     showIllnesses = false;
     newIllnessDismissed = true;
@@ -329,8 +334,14 @@
     const existing = diary.entries.find((e) => e.id === form.id);
     const entry: Entry = { id: form.id ?? newId(), illnessId: existing?.illnessId ?? illness.id, at, temperatureC, dose, note };
     const index = diary.entries.findIndex((e) => e.id === entry.id);
-    if (index >= 0) diary.entries[index] = entry;
-    else diary.entries.push(entry);
+    if (index >= 0) {
+      diary.entries[index] = entry;
+      track('diary_entry_edited');
+    } else {
+      diary.entries.push(entry);
+      const kind = temperatureC !== undefined ? (dose ? 'both' : 'temperature') : dose ? 'dose' : 'note';
+      track('diary_entry_added', { kind });
+    }
     form = blankEntry();
     now = Date.now();
   }
@@ -371,6 +382,7 @@
     link.download = `teplousek-denik-${toLocalInput(Date.now()).slice(0, 10)}.json`;
     link.click();
     URL.revokeObjectURL(link.href);
+    track('diary_backup_saved');
   }
 
   async function importData(event: Event) {
@@ -385,6 +397,7 @@
         return;
       }
       diary = next;
+      track('diary_backup_restored');
       childForm = null;
       viewIllnessId = undefined;
     } catch (error) {
@@ -726,7 +739,7 @@
     <summary>Tisk a záloha</summary>
     <div class="actions">
       {#if child && entries.length > 0}
-        <button type="button" onclick={() => window.print()}>Vytisknout pro lékaře</button>
+        <button type="button" onclick={() => (track('diary_printed'), window.print())}>Vytisknout pro lékaře</button>
       {/if}
       {#if diary.children.length > 0}
         <button type="button" onclick={exportData}>Uložit zálohu</button>

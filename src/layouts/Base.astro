@@ -68,6 +68,10 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
         <a href="/soukromi/">Soukromí</a>
       </p>
     </footer>
+    <script>
+      import { reportErrors } from '../lib/telemetry/track.ts';
+      reportErrors();
+    </script>
   </body>
 </html>
 

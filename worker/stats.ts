@@ -13,6 +13,17 @@
 //   blob4   zařízení: phone | tablet | desktop | bot
 //   blob5   odkud návštěvník přišel: "" uvnitř webu, "(direct)" bez odkazu, jinak jen doména
 //   double1 HTTP status
+//
+// Události ze stránky (POST /api/e, src/lib/telemetry/) jdou do stejného datasetu:
+//   blob1   "ui"
+//   blob2   cesta stránky, ze které událost přišla
+//   blob3   země, blob4 zařízení (jako výše), blob5 prázdný
+//   blob6   název události, blob7–blob9 její údaje v pořadí z EVENTS
+//   double1 1
+
+import { EVENT_PATH, MAX_EVENT_BYTES, validateEvent } from '../src/lib/telemetry/events.ts';
+
+export { EVENT_PATH };
 
 export interface StatsDataset {
   writeDataPoint(point: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
@@ -68,14 +79,12 @@ export function record(
       if (response.status !== 200 && response.status !== 404) return;
     }
     const path = response.status === 404 ? '(404)' : new URL(request.url).pathname.slice(0, MAX_PATH);
-    const cf = (request as Request & { cf?: { country?: unknown } }).cf;
-    const country = typeof cf?.country === 'string' ? cf.country : 'XX';
     stats.writeDataPoint({
       indexes: [event],
       blobs: [
         event,
         path,
-        country,
+        countryOf(request),
         deviceOf(request.headers.get('User-Agent')),
         sourceOf(request.headers.get('Referer')),
       ],
@@ -84,4 +93,52 @@ export function record(
   } catch {
     // statistika je nepovinná
   }
+}
+
+function countryOf(request: Request): string {
+  const cf = (request as Request & { cf?: { country?: unknown } }).cf;
+  return typeof cf?.country === 'string' ? cf.country : 'XX';
+}
+
+const noContent = (status: number) => new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
+
+/**
+ * Přijme událost ze stránky. Jen POST z tohoto webu, malé tělo a jen událost ze seznamu
+ * v src/lib/telemetry/events.ts; ostatní odmítne a nic neuloží.
+ */
+export async function handleEvent(request: Request, stats: StatsDataset | undefined): Promise<Response> {
+  if (request.method !== 'POST') return noContent(405);
+  if (request.headers.get('Origin') !== new URL(request.url).origin) return noContent(403);
+  let body: string;
+  try {
+    body = await request.text();
+  } catch {
+    return noContent(400);
+  }
+  if (body.length > MAX_EVENT_BYTES) return noContent(413);
+  let event;
+  try {
+    event = validateEvent(JSON.parse(body));
+  } catch {
+    event = null;
+  }
+  if (!event) return noContent(400);
+  try {
+    stats?.writeDataPoint({
+      indexes: [event.name],
+      blobs: [
+        'ui',
+        event.page,
+        countryOf(request),
+        deviceOf(request.headers.get('User-Agent')),
+        '',
+        event.name,
+        ...event.values,
+      ],
+      doubles: [1],
+    });
+  } catch {
+    // statistika je nepovinná
+  }
+  return noContent(204);
 }
