@@ -103,6 +103,47 @@ describe('počítání návštěvnosti', () => {
   });
 });
 
+describe('události ze stránky', () => {
+  const post = (body: string, origin = 'https://teplousek.cz') =>
+    new Request('https://teplousek.cz/api/e', {
+      method: 'POST',
+      headers: { Origin: origin, 'User-Agent': IPHONE, 'Content-Type': 'text/plain;charset=UTF-8' },
+      body,
+    });
+  const valid = JSON.stringify({ e: 'diary_entry_added', p: '/denik/', d: { kind: 'temperature' } });
+
+  it('uloží platnou událost ve všech režimech, bez potvrzení i klíče', async () => {
+    for (const mode of ['public', 'testing', 'private']) {
+      const { env, points } = setup(mode);
+      const res = await handle(post(valid), env);
+      expect(res.status).toBe(204);
+      expect(points).toEqual([
+        {
+          indexes: ['diary_entry_added'],
+          blobs: ['ui', '/denik/', 'XX', 'phone', '', 'diary_entry_added', 'temperature'],
+          doubles: [1],
+        },
+      ]);
+    }
+  });
+
+  it('odmítne cizí web, jinou metodu, velké tělo a neplatnou událost', async () => {
+    const { env, points } = setup('public');
+    expect((await handle(post(valid, 'https://example.com'), env)).status).toBe(403);
+    expect((await handle(new Request('https://teplousek.cz/api/e'), env)).status).toBe(405);
+    expect((await handle(post('x'.repeat(2000)), env)).status).toBe(413);
+    expect((await handle(post('{nesmysl'), env)).status).toBe(400);
+    expect((await handle(post(JSON.stringify({ e: 'diary_entry_added', p: '/denik/', d: { kind: '38,5' } })), env)).status).toBe(400);
+    expect(points).toEqual([]);
+  });
+
+  it('nevydá obsah webu', async () => {
+    const { env } = setup('public');
+    const res = await handle(post(valid), env);
+    expect(await res.text()).toBe('');
+  });
+});
+
 describe('zařízení a zdroj', () => {
   it('rozliší telefon, tablet, počítač a roboty', () => {
     expect(deviceOf(IPHONE)).toBe('phone');

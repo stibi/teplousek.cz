@@ -95,6 +95,14 @@ upozornění o zkušebním provozu a kolik ho potvrdí), `locked` (zamčená str
 `private`). Po potvrzení upozornění přijde první stránka bez odkazující domény (stránka
 upozornění posílá `no-referrer`), zdroj návštěvy je proto vidět u `consent_shown`.
 
+Co lidé na webu dělají, hlásí stránka sama: `track()` ze `src/lib/telemetry/track.ts` pošle
+událost na `/api/e` (`navigator.sendBeacon`) a brána ji uloží jako `ui` (sloupce popisuje
+`worker/stats.ts`). Brána přijme jen POST z vlastního webu a jen události s údaji ze seznamu
+v `src/lib/telemetry/events.ts`; nic z deníku ani zadané hodnoty tam nepatří. Nezachycené
+chyby JavaScriptu hlásí `reportErrors()` z `src/layouts/Base.astro`: jen druh chyby, soubor
+a řádek, ne text chyby. Na vývojovém serveru (`pnpm dev`) se nic neposílá. Novou událost
+přidejte do `events.ts` a popište ji na `/soukromi/`.
+
 Čísla vypíše `pnpm stats [dní]` (`scripts/stats.sh`). Potřebuje `CLOUDFLARE_ACCOUNT_ID`
 a token jen pro čtení `CLOUDFLARE_STATS_TOKEN`: My Profile → API Tokens → Custom token
 „teplousek.cz stats“, Account → **Account Analytics → Read**, jen tento účet. Ten token
