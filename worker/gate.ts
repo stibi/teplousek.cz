@@ -14,11 +14,16 @@
 //
 // Potvrzení upozornění se ukládá do cookie na 30 dní. Když se text upozornění podstatně
 // změní, zvyšte CONSENT_VERSION – všichni ho pak uvidí znovu.
+//
+// Brána také počítá zobrazení stránek (worker/stats.ts), ve všech režimech.
+
+import { record, type StatsDataset } from './stats.ts';
 
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   ACCESS_MODE?: string;
   ACCESS_KEYS?: string;
+  STATS?: StatsDataset;
 }
 
 export const KEY_PARAM = 'klic';
@@ -28,6 +33,8 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 90;
 export const CONSENT_COOKIE = 'teplousek_souhlas';
 export const CONSENT_VERSION = '1';
 export const CONSENT_PATH = '/souhlas';
+/** Zásady ochrany soukromí si musí jít přečíst i před potvrzením upozornění. */
+export const PRIVACY_PATH = '/soukromi/';
 const CONSENT_MAX_AGE = 60 * 60 * 24 * 30;
 
 export function parseKeys(raw: string | undefined): string[] {
@@ -112,6 +119,7 @@ function page(title: string, body: string): string {
   .card { background: #fffdf9; border-radius: 20px; padding: 20px; margin-bottom: 20px; }
   .card ul { margin-bottom: 0; }
   .small { color: #5f6b69; font-size: 0.88rem; margin-top: 12px; }
+  a { color: #3b7a70; }
   label { display: block; font-weight: 700; margin-bottom: 6px; }
   input, button { font: inherit; width: 100%; box-sizing: border-box; min-height: 58px;
     border-radius: 16px; padding: 12px 14px; }
@@ -124,6 +132,7 @@ function page(title: string, body: string): string {
     .brand { color: #8fcabb; }
     .card { background: #242b2a; }
     .small { color: #9eaaa6; }
+    a { color: #8fcabb; }
     input { background: #242b2a; border-color: #3a4543; }
     button { background: #8fcabb; color: #10211d; }
     .err { background: #402826; color: #f0a097; }
@@ -182,13 +191,23 @@ function consentPage(next: string): Response {
     <button type="submit">Rozumím a chci pokračovat</button>
   </form>
   <p class="small">Stisknutím tlačítka potvrzujete, že jste se s uvedeným seznámili a souhlasíte
-  s tím. Potvrzení si tento prohlížeč pamatuje 30 dní pomocí cookie.</p>`,
+  s tím. Potvrzení si tento prohlížeč pamatuje 30 dní pomocí cookie.
+  <a href="${PRIVACY_PATH}">Jak zacházíme s údaji</a></p>`,
   );
   return new Response(html, { status: 200, headers: PAGE_HEADERS });
 }
 
+function counted(env: Env, event: 'locked' | 'consent_shown' | 'consent_accepted', request: Request, response: Response): Response {
+  record(env.STATS, event, request, response);
+  return response;
+}
+
 export async function handle(request: Request, env: Env): Promise<Response> {
-  if (env.ACCESS_MODE === 'public') return env.ASSETS.fetch(request);
+  if (env.ACCESS_MODE === 'public') {
+    const response = await env.ASSETS.fetch(request);
+    record(env.STATS, 'page', request, response);
+    return response;
+  }
 
   const url = new URL(request.url);
 
@@ -208,7 +227,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     // v adresním řádku, historii ani v hlavičce Referer.
     const offered = url.searchParams.get(KEY_PARAM);
     if (offered !== null) {
-      if (!(await isValidKey(offered, keys))) return lockedPage(true);
+      if (!(await isValidKey(offered, keys))) return counted(env, 'locked', request, lockedPage(true));
       url.searchParams.delete(KEY_PARAM);
       return new Response(null, {
         status: 302,
@@ -221,7 +240,9 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       });
     }
 
-    if (!(await isValidKey(cookieValue(request, COOKIE_NAME), keys))) return lockedPage(false);
+    if (!(await isValidKey(cookieValue(request, COOKIE_NAME), keys))) {
+      return counted(env, 'locked', request, lockedPage(false));
+    }
   }
 
   // Potvrzení upozornění: uložit do cookie a vrátit návštěvníka tam, kam šel.
@@ -236,21 +257,24 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     } catch {
       // bez těla formuláře se jde na úvodní stránku
     }
-    return new Response(null, {
+    return counted(env, 'consent_accepted', request, new Response(null, {
       status: 303,
       headers: {
         Location: safeNext(next),
         'Set-Cookie': `${CONSENT_COOKIE}=${CONSENT_VERSION}; Path=/; Max-Age=${CONSENT_MAX_AGE}; HttpOnly; Secure; SameSite=Lax`,
         'Cache-Control': 'no-store',
       },
-    });
+    }));
   }
 
-  if (cookieValue(request, CONSENT_COOKIE) !== CONSENT_VERSION) {
-    return consentPage(safeNext(url.pathname + url.search));
+  // Zásady soukromí a soubory webu (styly, písmo; mají otisk v názvu) jdou i bez potvrzení.
+  const beforeConsent = url.pathname === PRIVACY_PATH || url.pathname.startsWith('/_astro/');
+  if (!beforeConsent && cookieValue(request, CONSENT_COOKIE) !== CONSENT_VERSION) {
+    return counted(env, 'consent_shown', request, consentPage(safeNext(url.pathname + url.search)));
   }
 
   const response = await env.ASSETS.fetch(request);
+  record(env.STATS, 'page', request, response);
   const headers = new Headers(response.headers);
   headers.set('X-Robots-Tag', NOINDEX);
   // Neveřejný obsah nesmí skončit ve sdílené cache.

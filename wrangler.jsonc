@@ -14,6 +14,8 @@
     "not_found_handling": "404-page",
     "html_handling": "force-trailing-slash"
   },
+  // Počty zobrazení stránek (worker/stats.ts). Dataset vznikne sám při prvním zápisu.
+  "analytics_engine_datasets": [{ "binding": "STATS", "dataset": "teplousek_stats" }],
   "vars": {
     // "private": dovnitř jen s klíčem ze secretu ACCESS_KEYS (odkaz ?klic=…), potom
     //            potvrzení upozornění o zkušebním provozu.

@@ -6,6 +6,7 @@ Vše, co běží mimo tento repozitář, je popsané kódem:
 |---|---|---|
 | Web (Worker `teplousek-cz-website`, doména `teplousek.cz`, její DNS záznam a certifikát) | wrangler | `wrangler.jsonc`, `.github/workflows/website.yml` |
 | Přístup k webu a upozornění o zkušebním provozu | Worker | `worker/gate.ts`, proměnná `ACCESS_MODE` ve `wrangler.jsonc` |
+| Počítání návštěvnosti (Workers Analytics Engine) | Worker | `worker/stats.ts`, binding `STATS` ve `wrangler.jsonc` |
 | Zóna na Cloudflare: HTTPS, TLS, HSTS, DNSSEC, `www` → apex, záznamy „doména neposílá poštu“, Web Analytics | Terraform | `infra/cloudflare.tf` |
 | GitHub repozitář: popis, nastavení, ochrana `main`, Dependabot, prostředí `infra` | Terraform | `infra/github.tf` |
 
@@ -82,10 +83,31 @@ nastavte `DATA_REVIEWED = true` (po lékařské revizi) a přidejte do `public/`
 
 ## Návštěvnost
 
-Zapnuté je Cloudflare Web Analytics (bez cookies). Měřicí skript přidává do stránek sám
-Cloudflare; čísla jsou v dashboardu: Analytics & Logs → Web Analytics. Počty požadavků
-a unikátních návštěvníků celé zóny, včetně robotů, ukazuje i bez toho Analytics & Logs →
-HTTP Traffic.
+Zobrazení stránek počítá brána (`worker/stats.ts`) do Workers Analytics Engine, dataset
+`teplousek_stats` (binding `STATS` ve `wrangler.jsonc`; vznikne sám při prvním zápisu). Do
+prohlížeče se nic nepřidává ani neukládá; brána neukládá IP adresu, User-Agent ani cookies,
+jen událost, cestu, zemi, druh zařízení, doménu odkazující stránky a status. Data drží
+Analytics Engine 3 měsíce. Návštěvníkům to vysvětluje stránka `/soukromi/`; kdo změní, co se
+zapisuje, upraví i ji.
+
+Události: `page` (zobrazení stránky), `consent_shown` a `consent_accepted` (kolik lidí vidí
+upozornění o zkušebním provozu a kolik ho potvrdí), `locked` (zamčená stránka v režimu
+`private`). Po potvrzení upozornění přijde první stránka bez odkazující domény (stránka
+upozornění posílá `no-referrer`), zdroj návštěvy je proto vidět u `consent_shown`.
+
+Čísla vypíše `pnpm stats [dní]` (`scripts/stats.sh`). Potřebuje `CLOUDFLARE_ACCOUNT_ID`
+a token jen pro čtení `CLOUDFLARE_STATS_TOKEN`: My Profile → API Tokens → Custom token
+„teplousek.cz stats“, Account → **Account Analytics → Read**, jen tento účet. Ten token
+patří jen na váš počítač, ne do GitHub secrets.
+
+Vedle toho je zapnuté Cloudflare Web Analytics (`cloudflare_web_analytics_site`
+v `infra/cloudflare.tf`): skript, který do stránek přidává sám Cloudflare, měří rychlost
+načtení (Core Web Vitals) a zobrazení stránek, bez cookies. Čísla jsou v dashboardu: Analytics
+& Logs → Web Analytics. Aplikuje se až poté, co token pro Terraform dostane oprávnění Account
+Settings: Edit (První nastavení, krok 4); po prvním nasazení ověřte, že ho Cloudflare do
+stránek opravdu přidává i přes bránu: `curl -s -b teplousek_souhlas=1 https://teplousek.cz/ |
+grep -c cloudflareinsights` má vrátit 1. Stránka `/soukromi/` ho popisuje. Počty požadavků
+celé zóny, včetně robotů, ukazuje Analytics & Logs → HTTP Traffic.
 
 ## První nastavení (jednou)
 

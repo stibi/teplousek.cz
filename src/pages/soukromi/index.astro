@@ -1,0 +1,96 @@
+---
+import Base from '../../layouts/Base.astro';
+
+const OPERATOR = 'Martin Stiborský';
+const CONTACT = 'martin@stiborsky.cz';
+---
+
+<Base title="Soukromí" description="Jaké údaje Teploušek ukládá a jaké ne.">
+  <h1>Soukromí</h1>
+  <p class="lead">
+    Krátce: o vás ani o dítěti nic neukládáme. Deník a kalkulačka si všechno pamatují jen ve vašem
+    prohlížeči.
+  </p>
+
+  <div class="card">
+    <h2>Co zůstává jen u vás</h2>
+    <p>
+      Deník (děti, teploty, podané léky, poznámky) a poslední volba v kalkulačce se ukládají jen do
+      vašeho prohlížeče. Nikam se neposílají, ani nám. Smažete je v deníku, nebo když v prohlížeči
+      smažete data tohoto webu.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Cookies</h2>
+    <p>Používáme jen dvě a obě jsou nutné, aby web fungoval:</p>
+    <ul>
+      <li>potvrzení upozornění o zkušebním provozu (platí 30 dní),</li>
+      <li>přístupový klíč, pokud jste dostali odkaz s klíčem (platí 90 dní).</li>
+    </ul>
+    <p>Žádné reklamní ani sledovací cookies nepoužíváme.</p>
+  </div>
+
+  <div class="card">
+    <h2>Počítáme, kolik lidí web navštíví</h2>
+    <p>
+      Abychom věděli, jestli web někomu pomáhá, server sčítá, kolikrát se která stránka zobrazila.
+      U každého zobrazení si zapíše jen:
+    </p>
+    <ul>
+      <li>kterou stránku (bez toho, co jste do ní zadali),</li>
+      <li>zemi,</li>
+      <li>druh zařízení: telefon, tablet, nebo počítač,</li>
+      <li>web, ze kterého jste přišli (jen jeho adresu, třeba google.com),</li>
+      <li>čas.</li>
+    </ul>
+    <p>
+      Vaši IP adresu ani nic jiného, podle čeho by šlo poznat vás nebo vaše zařízení, neukládáme.
+      Toto počítání probíhá jen na serveru, do vašeho zařízení nic neukládá. Záznamy se po třech
+      měsících samy smažou.
+    </p>
+    <p>
+      Kromě toho stránky obsahují krátký měřicí skript služby Cloudflare Web Analytics. Ten zjistí,
+      jak rychle se stránka načetla a zobrazila, a pošle to Cloudflare spolu s adresou stránky
+      a druhem prohlížeče. Nepoužívá cookies, nic do zařízení neukládá a Cloudflare podle svých
+      podmínek neukládá ani vaši IP adresu.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Kdo údaje zpracovává</h2>
+    <p>
+      Web běží na službě Cloudflare (Cloudflare, Inc., USA). Jako každý server vidí při načtení
+      stránky vaši IP adresu; potřebuje ji, aby vám stránku mohl poslat a web ochránil před útoky.
+      Cloudflare se k ochraně údajů zavázal v rámci EU–USA pro ochranu osobních údajů (Data
+      Privacy Framework).
+    </p>
+    <p>
+      Důvodem je náš oprávněný zájem: web provozovat, chránit ho a vědět, jestli ho lidé
+      používají.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Provozovatel a vaše práva</h2>
+    <p>Web provozuje {OPERATOR}. Napsat můžete na <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>
+    <p>
+      Můžete se zeptat, jaké údaje o vás máme, a vznést námitku proti jejich zpracování. Pokud
+      máte pocit, že s údaji zacházíme špatně, můžete si stěžovat u
+      <a href="https://uoou.gov.cz/">Úřadu pro ochranu osobních údajů</a>.
+    </p>
+  </div>
+</Base>
+
+<style>
+  .card h2 {
+    margin-top: 0;
+  }
+  .card p:last-child,
+  .card ul:last-child {
+    margin-bottom: 0;
+  }
+  ul {
+    padding-left: 1.2em;
+  }
+</style>
