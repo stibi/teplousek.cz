@@ -15,7 +15,8 @@
     "postinstall": "node scripts/no-avx2-workaround.mjs",
     "docs:revize": "node scripts/gen-review.ts",
     "stats": "scripts/stats.sh",
-    "ci": "vitest run && astro check && svelte-check --tsconfig ./tsconfig.json && astro build && wrangler deploy --dry-run"
+    "ci": "vitest run && astro check && svelte-check --tsconfig ./tsconfig.json && astro build && wrangler deploy --dry-run",
+    "test:e2e": "astro build && playwright test"
   },
   "dependencies": {
     "@astrojs/svelte": "^9.1.6",
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^24.19.2",
     "svelte-check": "^4.7.8",
     "typescript": "^6.0.3",

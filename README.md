@@ -30,7 +30,46 @@ pnpm test       # unit testy doménové logiky
 pnpm check      # typová kontrola (Astro + Svelte)
 pnpm build      # statický build do dist/
 pnpm run ci     # vše výše + zkušební sestavení Workeru, stejně jako v CI
+pnpm test:e2e   # end-to-end testy v prohlížeči (Playwright), viz níže
 ```
+
+### End-to-end testy
+
+Testy v `e2e/` proklikají sestavený web v prohlížeči (Playwright). `pnpm test:e2e` nejdřív
+spustí `astro build`, pak sám nastartuje `astro preview` na `127.0.0.1:4399` a `wrangler dev`
+s bránou na `127.0.0.1:8899` a po testech je zase zastaví.
+
+Poprvé (a po aktualizaci Playwrightu) je potřeba stáhnout prohlížeč:
+
+```bash
+pnpm exec playwright install --only-shell chromium
+```
+
+| Projekt | Co testuje |
+|---|---|
+| `phone-chromium` | Web na telefonu (Pixel 7, Chromium) |
+| `phone-webkit` | Web na iPhonu (WebKit) – jen v CI nebo s `E2E_WEBKIT=1`, potřebuje systémové knihovny (`playwright install --with-deps webkit`) |
+| `desktop-chromium` | Web na počítači |
+| `gate` | Brána před webem (`worker/gate.ts`) v režimu `testing`: upozornění o zkušebním provozu |
+
+```bash
+pnpm test:e2e                                # vše (lokálně bez WebKitu)
+pnpm exec playwright test --project=gate     # jen jeden projekt (dist/ už musí být sestavený)
+pnpm exec playwright test --ui               # interaktivně
+pnpm exec playwright show-report             # HTML report posledního běhu
+```
+
+Pravidla pro testy:
+
+- Hodiny jsou v každém testu pevně nastavené (`e2e/fixtures.ts`, 16. 12. 2026 10:00 v Praze);
+  posun času `page.clock.fastForward`. Test selže i při chybě v konzoli prohlížeče.
+- Očekávané dávky a časy se počítají funkcemi z `src/lib/domain/` a daty z `data.ts`, nikdy se
+  neopisují čísla.
+- Prvky se hledají podle role a viditelného českého textu (`getByRole`, `getByLabel`), ne podle
+  CSS tříd.
+
+V CI běží e2e testy jako samostatná úloha workflow `CI` (všechny projekty včetně WebKitu);
+při selhání je report se záznamy (trace) ke stažení jako artefakt `playwright-report`.
 
 ## Nasazení
 
@@ -55,6 +94,7 @@ a použije se WASM varianta. Po `pnpm add` ho spusťte ručně.
 | `src/components/` | Svelte komponenty kalkulačky a deníku |
 | `src/pages/` | Stránky (Astro) |
 | `src/content/novinky/` | Novinky pro návštěvníky (`/novinky/`), jeden soubor na záznam |
+| `e2e/` | End-to-end testy (Playwright), nastavení v `playwright.config.ts` |
 | `worker/` | Worker před webem: přístup jen s klíčem, dokud web není veřejný; počítání návštěvnosti |
 | `infra/` | Terraform pro Cloudflare a GitHub, návod k nasazení |
 | `docs/` | Rešerše a podklady pro lékařskou revizi |

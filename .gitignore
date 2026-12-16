@@ -30,3 +30,9 @@ pnpm-debug.log*
 .dev.vars
 .envrc
 .secrets.json
+
+# playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

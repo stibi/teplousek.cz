@@ -13,6 +13,12 @@ Přehled projektu a příkazy jsou v README.md, zadání v PROJECT.md.
 - Nasazení a infrastruktura: infra/README.md. Terraform se z lokálního stroje neaplikuje
   (jen `make plan`), aplikuje merge do `main`. `worker/index.ts` smí exportovat jen handler.
 - Na vývojové VM dev server nesleduje změny souborů (limit inotify); po úpravách ho restartuj.
+- **E2E testy** (`pnpm test:e2e`, Playwright, popis v README.md): spusť je po změně UI nebo
+  chování stránek; nový text či tlačítko, na které testy sahají, může test rozbít. Lokálně jen
+  Chromium (WebKit na VM chybí knihovny; ověřit jde v kontejneru
+  `mcr.microsoft.com/playwright:v<verze>-noble` s `E2E_WEBKIT=1`). Porty 4399 a 8899;
+  `astro preview` pouštěj s `--ignore-lock`, jinak ho Astro u agenta spustí na pozadí a zůstane
+  běžet.
 - Dokumentace Astro: https://docs.astro.build
 - **Novinky** (`/novinky/`): kdo mění něco, co návštěvník uvidí nebo pozná (nová funkce, změna
   chování či textu, oprava chyby, kterou mohl potkat), přidá ve stejné změně soubor
