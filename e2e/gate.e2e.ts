@@ -17,3 +17,10 @@ test('the consent page comes first and leads to the requested page', async ({ pa
   await expect(page.getByRole('heading', { name: 'Web je ve zkušebním provozu' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Správná dávka' })).toBeVisible();
 });
+
+test('the privacy page opens before the notice is accepted', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Jak zacházíme s údaji' }).click();
+  await expect(page).toHaveURL(/\/soukromi\/$/);
+  await expect(page.getByRole('heading', { name: 'Web je ve zkušebním provozu' })).toHaveCount(0);
+});

@@ -58,7 +58,7 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
     <footer class="site">
       <p>
         Teploušek nenahrazuje lékaře ani lékárníka. Vždy si přečtěte příbalový leták. Když si
-        nejste jistí, zavolejte dětskému lékaři; v ohrožení života volejte 155.
+        nejste jistí, zavolejte dětskému lékaři; v ohrožení života volejte <a href="tel:155">155</a>.
       </p>
       <p class="no-print">
         <a href="/davkovani/prehled/">Použité hodnoty a zdroje</a>
@@ -304,6 +304,12 @@ const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWit
   .danger {
     background: var(--danger-soft);
     color: var(--danger);
+  }
+  /* Tísňové číslo jde na telefonu rovnou vytočit; barvu bere z okolního upozornění. */
+  a[href^='tel:'] {
+    color: inherit;
+    font-weight: 800;
+    white-space: nowrap;
   }
   table {
     width: 100%;
