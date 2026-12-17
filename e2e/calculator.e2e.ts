@@ -20,7 +20,7 @@ function expectedDose(productId: string, weightKg: number): string {
   return amountLabel(product, dose.kind === 'liquid' ? dose.maxMl : dose.units);
 }
 
-test('a product and a weight give a dose with its explanation', async ({ page }) => {
+test('a product and a weight give a dose with its explanation', async ({ page, telemetry }) => {
   const product = productById(PRODUCT_ID)!;
   await page.goto('/');
 
@@ -39,6 +39,12 @@ test('a product and a weight give a dose with its explanation', async ({ page })
     'href',
     `/denik/?lek=${PRODUCT_ID}`,
   );
+
+  // Hlášení obsahuje jen přípravek a druh výsledku, nikdy váhu ani dávku.
+  await expect
+    .poll(() => telemetry.map((e) => [e.name, ...e.values]))
+    .toEqual(expect.arrayContaining([['calc_product', PRODUCT_ID], ['calc_result', PRODUCT_ID, 'ok']]));
+  expect(JSON.stringify(telemetry)).not.toContain(WEIGHT_TEXT);
 });
 
 test('the last product and weight are remembered after a reload', async ({ page }) => {
