@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import DoseClock from './DoseClock.svelte';
   import { track } from '../lib/telemetry/track.ts';
   import { PRODUCTS, RULES, SUBSTANCES, productById, substanceById } from '../lib/domain/data.ts';
@@ -48,12 +48,50 @@
     unitLabel,
   } from '../lib/format.ts';
 
+  import { META_KEY, mergeBackup, readMeta } from '../lib/diary/store.ts';
+  import { initMeta, stableStringify } from '../lib/sync/records.ts';
+  import { Sharing } from '../lib/sync/sharing.svelte.ts';
+  import SharingPanel from './SharingPanel.svelte';
+  import SharingStatus from './SharingStatus.svelte';
+
   const store = localStore;
   const EMPTY_ROWS = 3;
 
   let diary = $state<DiaryState>(emptyState());
   let loaded = $state(false);
   let now = $state(Date.now());
+
+  const snapshot = () => $state.snapshot(diary) as DiaryState;
+
+  /** Převezme, co mezitím uložila jiná karta nebo kalkulačka, aby to další uložení nesmazalo. */
+  function takeOver() {
+    const other = loaded ? store.reload() : undefined;
+    if (!other) return;
+    const active = diary.activeChildId;
+    if (other.children.some((c) => c.id === active)) other.activeChildId = active;
+    diary = other;
+  }
+
+  const sharing = new Sharing(
+    {
+      read() {
+        takeOver();
+        const state = snapshot();
+        return { state, meta: readMeta(localStorage) ?? initMeta(state) };
+      },
+      write(state, meta) {
+        localStorage.setItem(META_KEY, JSON.stringify(meta));
+        if (stableStringify(state) === stableStringify(snapshot())) return;
+        diary = state;
+        store.save(state);
+        if (state.children.length > 0 && childForm && !childForm.id && !childForm.name) childForm = null;
+      },
+    },
+    () => diary.children.length > 0,
+  );
+
+  /** Přišel z pozvánky a ještě není připojený: nabídku dáme nahoru, před prázdný deník. */
+  const invited = $derived(!sharing.link && (!!sharing.invite || !!sharing.choice));
 
   onMount(() => {
     diary = store.load();
@@ -68,12 +106,30 @@
       form.productId = wanted;
       prefillAmount();
     }
+    const stopSharing = sharing.start(params);
+    if (params.has('sdileny')) history.replaceState(null, '', location.pathname);
     const timer = setInterval(() => (now = Date.now()), 30_000);
-    return () => clearInterval(timer);
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible') return;
+      now = Date.now();
+      takeOver();
+    };
+    addEventListener('storage', takeOver);
+    addEventListener('pageshow', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      clearInterval(timer);
+      stopSharing();
+      removeEventListener('storage', takeOver);
+      removeEventListener('pageshow', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
   });
 
   $effect(() => {
-    if (loaded) store.save($state.snapshot(diary) as DiaryState);
+    if (!loaded) return;
+    store.save(snapshot());
+    untrack(() => sharing.saved());
   });
 
   const child = $derived(diary.children.find((c) => c.id === diary.activeChildId));
@@ -187,7 +243,11 @@
   }
 
   function removeChild(c: Child) {
-    if (!confirm(`Opravdu smazat ${c.name} se všemi deníky a záznamy?`)) return;
+    if (!confirm(
+      sharing.link
+        ? `Opravdu smazat ${c.name} se všemi deníky a záznamy? Zmizí i ostatním ve sdíleném deníku.`
+        : `Opravdu smazat ${c.name} se všemi deníky a záznamy?`,
+    )) return;
     deleteChild(diary, c.id);
     viewIllnessId = undefined;
     childForm = diary.children.length === 0 ? blankChild() : null;
@@ -393,10 +453,18 @@
     importError = '';
     try {
       const next = parseState(JSON.parse(await file.text()));
-      if (diary.children.length > 0 && !confirm('Obnovení nahradí všechny děti a záznamy v tomto prohlížeči. Pokračovat?')) {
-        return;
+      if (sharing.link) {
+        // Nahrazení by smazalo záznamy celé rodině, proto se jen doplní, co chybí.
+        if (!confirm('Ze zálohy doplníme do sdíleného deníku, co v něm chybí. Nic se nesmaže. Pokračovat?')) return;
+        const merged = snapshot();
+        mergeBackup(merged, next);
+        diary = merged;
+      } else {
+        if (diary.children.length > 0 && !confirm('Obnovení nahradí všechny děti a záznamy v tomto prohlížeči. Pokračovat?')) {
+          return;
+        }
+        diary = next;
       }
-      diary = next;
       track('diary_backup_restored');
       childForm = null;
       viewIllnessId = undefined;
@@ -409,6 +477,8 @@
 {#if !loaded}
   <p class="muted">Otevírám deník…</p>
 {:else}
+  {#if invited}<SharingPanel {sharing} />{/if}
+
   {#if childForm}
     <form class="card child-form no-print" onsubmit={saveChild}>
       {#if diary.children.length === 0}
@@ -561,6 +631,8 @@
       </div>
     {/if}
 
+    {#if sharing.link}<SharingStatus {sharing} {now} />{/if}
+
     {#if isCurrent}
       <div class="no-print"><DoseClock doses={doseEvents(allEntries)} weightKg={child.weightKg} /></div>
     {/if}
@@ -634,6 +706,9 @@
         {#if !form.id}
           <div class="advice" aria-live="polite">
             <h2>Co můžete podat teď</h2>
+            {#if sharing.link && !sharing.isFresh(now)}
+              <p class="partial">Jen podle zápisů v tomto telefonu.</p>
+            {/if}
             <ul>
               {#each advice as a}
                 {@const substance = substanceById(a.substance)}
@@ -735,6 +810,8 @@
     {/if}
   {/if}
 
+  {#if sharing.available && !invited}<SharingPanel {sharing} />{/if}
+
   <details class="more no-print">
     <summary>Tisk a záloha</summary>
     <div class="actions">
@@ -754,8 +831,12 @@
       <p><button type="button" class="link danger-link" onclick={removeIllness}>Smazat tento starší deník</button></p>
     {/if}
     <p class="muted small">
-      Záznamy zůstávají jen v tomto telefonu nebo počítači, nikam se neposílají. Když smažete data
-      prohlížeče, zmizí – proto si je můžete uložit do souboru.
+      {#if sharing.link}
+        Záznamy jsou v tomto telefonu a ve sdílené tabulce ve vašem účtu Google. Nám se neposílají.
+      {:else}
+        Záznamy zůstávají jen v tomto telefonu nebo počítači, nikam se neposílají. Když smažete data
+        prohlížeče, zmizí – proto si je můžete uložit do souboru.
+      {/if}
     </p>
   </details>
 {/if}
@@ -842,6 +923,12 @@
   }
   .weight-check button {
     min-height: 40px;
+    font-weight: 700;
+  }
+
+  .partial {
+    margin: 0 0 10px;
+    color: var(--warn);
     font-weight: 700;
   }
 

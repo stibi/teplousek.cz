@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   META_KEY,
+  BROKEN_KEY,
+  KEY,
   V1_KEY,
   addChild,
   createReplica,
@@ -8,11 +10,13 @@ import {
   currentIllness,
   deleteChild,
   deleteIllness,
+  childEntries,
   emptyState,
+  mergeBackup,
   newId,
   type DiaryState,
 } from '../diary/store.ts';
-import { memoryProvider, syncOnce, type SyncProvider } from './engine.ts';
+import { joinMerging, joinReplacing, memoryProvider, publishTo, syncOnce, type SyncProvider } from './engine.ts';
 import { applyRemote, emptyMeta, hashOf, initMeta, keyOf, pending, reconcile, type SyncMeta } from './records.ts';
 
 const T0 = new Date(2026, 11, 14, 4, 0).getTime();
@@ -292,5 +296,104 @@ describe('úložiště a metadata', () => {
     store.save(s);
     const meta = JSON.parse(storage.data.get(META_KEY)!) as SyncMeta;
     expect(meta.records[keyOf('child', child.id)]).toMatchObject({ updatedAt: T0 });
+  });
+});
+
+describe('připojení ke sdílenému deníku', () => {
+  async function shared() {
+    const env = setup();
+    env.a.edit((s) => addEntry(s, env.childId, env.clock.t, 38.5));
+    await env.a.sync();
+    let localId = '';
+    env.b.edit((s) => {
+      localId = addChild(s, { name: ' anička ', weightKg: 12 }, env.clock.t).id;
+      addEntry(s, localId, env.clock.t, 39);
+      addChild(s, { name: 'Béďa', weightKg: 20 }, env.clock.t);
+    });
+    return { ...env, localId, replica: createReplica(env.b.storage), now: () => env.clock.t };
+  }
+
+  it('přidání spojí stejně pojmenované dítě a nic neztratí', async () => {
+    const { a, b, provider, replica, now, childId } = await shared();
+    await joinMerging(provider, replica, now);
+    await a.sync();
+    for (const d of [a, b]) {
+      const s = d.state();
+      expect(s.children.map((c) => c.name).sort()).toEqual(['Anička', 'Béďa']);
+      expect(childEntries(s, childId).map((e) => e.temperatureC).sort()).toEqual([38.5, 39]);
+    }
+    expect(content(a.state())).toEqual(content(b.state()));
+  });
+
+  it('nahrazení převezme jen sdílená data a nic ve sdíleném deníku nesmaže', async () => {
+    const { a, b, provider, replica, now } = await shared();
+    await joinReplacing(provider, replica, now);
+    expect(content(b.state())).toEqual(content(a.state()));
+    expect(await b.sync()).toEqual({ received: 0, sent: 0 });
+  });
+
+  it('když se stažení nepovede, nahrazení data v telefonu nechá', async () => {
+    const { b, provider, replica, now } = await shared();
+    const before = content(b.state());
+    provider.offline = true;
+    await expect(joinReplacing(provider, replica, now)).rejects.toThrow();
+    await expect(joinMerging(provider, replica, now)).rejects.toThrow();
+    expect(content(b.state())).toEqual(before);
+  });
+
+  it('založení odešle všechno kromě dřív smazaných záznamů', async () => {
+    const { a, clock, childId } = setup();
+    a.edit((s) => addEntry(s, childId, clock.t, 38));
+    a.edit((s) => (s.entries = []));
+    const fresh = memoryProvider();
+    await publishTo(fresh, createReplica(a.storage), () => clock.t);
+    expect([...fresh.records.values()].map((r) => r.kind).sort()).toEqual(['child', 'illness']);
+  });
+
+  it('záloha jen doplní, co chybí', () => {
+    const s = emptyState();
+    const child = addChild(s, { name: 'A', weightKg: 10 }, T0);
+    const kept = addEntry(s, child.id, T0, 38);
+    const backup = structuredClone(s);
+    const lost = addEntry(backup, child.id, T0 + 1, 39);
+    backup.entries.find((e) => e.id === kept)!.temperatureC = 40;
+    addEntry(s, child.id, T0 + 2, 37);
+    expect(mergeBackup(s, backup)).toBe(1);
+    expect(s.entries).toHaveLength(3);
+    expect(s.entries.find((e) => e.id === kept)!.temperatureC).toBe(38);
+    expect(s.entries.map((e) => e.id)).toContain(lost);
+    expect(mergeBackup(s, backup)).toBe(0);
+  });
+});
+
+describe('ochrana sdílených dat před zastaralým nebo poškozeným úložištěm', () => {
+  it('stránka převezme, co uložila jiná karta', () => {
+    const storage = memoryStorage();
+    const first = createStore(() => storage, () => T0);
+    const second = createStore(() => storage, () => T0);
+    first.load();
+    expect(first.reload()).toBeUndefined();
+    const s = second.load();
+    addChild(s, { name: 'A', weightKg: 10 }, T0);
+    second.save(s);
+    expect(first.reload()?.children).toHaveLength(1);
+    expect(first.reload()).toBeUndefined();
+    expect(second.reload()).toBeUndefined();
+  });
+
+  it.each([
+    ['nečitelná', '{nesmysl'],
+    ['chybějící', undefined],
+  ])('%s data se neodešlou jako smazání a vrátí se ze sdíleného deníku', async (_, raw) => {
+    const { a, b, clock, childId } = setup();
+    a.edit((s) => addEntry(s, childId, clock.t, 38));
+    await a.sync();
+    await b.sync();
+    if (raw) b.storage.data.set(KEY, raw);
+    else b.storage.data.delete(KEY);
+    b.edit(() => {});
+    if (raw) expect(b.storage.data.get(BROKEN_KEY)).toBe(raw);
+    expect(await b.sync()).toMatchObject({ sent: 0 });
+    expect(content(b.state())).toEqual(content(a.state()));
   });
 });

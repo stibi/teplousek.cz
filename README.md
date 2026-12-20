@@ -91,6 +91,7 @@ a použije se WASM varianta. Po `pnpm add` ho spusťte ručně.
 | `src/lib/domain/schedule.ts` | Výpočet času další dávky |
 | `src/lib/diary/store.ts` | Model dětí a deníků, migrace z v1, úložiště (rozhraní `DiaryStore`, zatím localStorage) |
 | `src/lib/sync/` | Synchronizace po záznamech: verze, slučování, rozhraní poskytovatele (Google Sheets, později Office 365) |
+| `src/lib/sync/google/` | Poskytovatel Google: přihlášení, výběr souboru, tabulka jako úložiště |
 | `src/components/` | Svelte komponenty kalkulačky a deníku |
 | `src/pages/` | Stránky (Astro) |
 | `src/content/novinky/` | Novinky pro návštěvníky (`/novinky/`), jeden soubor na záznam |
@@ -98,6 +99,20 @@ a použije se WASM varianta. Po `pnpm add` ho spusťte ručně.
 | `worker/` | Worker před webem: přístup jen s klíčem, dokud web není veřejný; počítání návštěvnosti |
 | `infra/` | Terraform pro Cloudflare a GitHub, návod k nasazení |
 | `docs/` | Rešerše a podklady pro lékařskou revizi |
+
+## Sdílení v rodině (Google, zkušebně)
+
+Deník jde sdílet přes tabulku Google ve vlastním účtu uživatele, bez našeho serveru. Dokud
+Google aplikaci neschválí, přihlásí se jen testovací uživatelé zapsaní v Google Cloud Console,
+proto je sdílení na webu skryté: zapne ho `/denik/?sdileni` nebo pozvánka `/denik/?sdileny=<id>`.
+
+- Projekt v Google Cloud (nastavuje se ručně): povolená Sheets, Drive a Picker API, oprávnění jen
+  `drive.file`, klient i klíč omezené na `https://teplousek.cz`. Hodnoty jsou
+  v `src/lib/sync/google/config.ts`; nejsou tajné, client secret se nepoužívá.
+- Přihlášení platí asi hodinu a obnoví se jen ťuknutím. Do té doby deník varuje, že mu dávky
+  z jiného telefonu mohou chybět.
+- Na `localhost` přihlášení nefunguje, dokud se tam v konzoli nepovolí. Testy Google nahrazují
+  (`src/lib/sync/google/fake-sheets.ts`).
 
 ## Obrázky léků
 
