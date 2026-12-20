@@ -54,6 +54,12 @@ export interface DiaryState {
 export interface DiaryStore {
   load(): DiaryState;
   save(state: DiaryState): void;
+  /**
+   * Stav, který mezitím uložila jiná karta prohlížeče (nebo kalkulačka); undefined = beze změny.
+   * Stránka ho musí převzít, než něco uloží: ukládá se vždy celý stav a cizí řádky by jinak
+   * vypadaly jako smazané.
+   */
+  reload(): DiaryState | undefined;
 }
 
 export const KEY = 'teplousek.denik.v2';
@@ -61,6 +67,8 @@ export const KEY = 'teplousek.denik.v2';
 export const V1_KEY = 'teplousek.denik.v1';
 /** Verze záznamů pro synchronizaci (viz src/lib/sync/records.ts). Patří jen tomuto zařízení. */
 export const META_KEY = 'teplousek.sync.v1';
+/** Sem se odloží data, která nešla přečíst, než je přepíše prázdný deník. */
+export const BROKEN_KEY = 'teplousek.denik.poskozeno';
 
 /** Po kolika dnech se zeptáme, jestli váha ještě platí. Jen připomínka v rozhraní, ne lékařská hodnota. */
 export const WEIGHT_STALE_DAYS = 90;
@@ -181,7 +189,7 @@ export function parseState(raw: unknown, now = Date.now()): DiaryState {
 
 type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-function readMeta(s: KeyValueStorage): SyncMeta | undefined {
+export function readMeta(s: KeyValueStorage): SyncMeta | undefined {
   try {
     const raw = JSON.parse(s.getItem(META_KEY) ?? 'null');
     if (raw?.version === 1 && typeof raw.records === 'object' && typeof raw.remote === 'object') return raw;
@@ -203,16 +211,28 @@ function readState(s: KeyValueStorage): DiaryState {
  * změnily, aby je synchronizace mohla odeslat.
  */
 export function createStore(storage: () => KeyValueStorage | undefined, now: () => number = Date.now): DiaryStore {
+  /** Co tato stránka naposledy četla nebo zapsala. */
+  let lastRaw: string | null = null;
   return {
     load() {
       try {
         const s = storage();
         if (!s) return emptyState();
-        const state = readState(s);
-        if (!s.getItem(KEY) && s.getItem(V1_KEY)) {
-          s.setItem(KEY, JSON.stringify(state));
+        const raw = s.getItem(KEY);
+        let state: DiaryState;
+        let readable = true;
+        try {
+          state = readState(s);
+        } catch {
+          readable = false;
+          state = emptyState();
+          if (raw) s.setItem(BROKEN_KEY, raw);
         }
-        if (!readMeta(s)) s.setItem(META_KEY, JSON.stringify(initMeta(state)));
+        if (!raw && readable && s.getItem(V1_KEY)) s.setItem(KEY, JSON.stringify(state));
+        // Chybějící nebo nečitelná data nejsou smazání: bez nových metadat by se při dalším
+        // uložení všechno označilo za smazané, i ve sdíleném deníku.
+        if (!raw || !readable || !readMeta(s)) s.setItem(META_KEY, JSON.stringify(initMeta(state)));
+        lastRaw = s.getItem(KEY);
         return state;
       } catch {
         return emptyState();
@@ -224,10 +244,23 @@ export function createStore(storage: () => KeyValueStorage | undefined, now: () 
         if (!s) return;
         const meta = readMeta(s) ?? initMeta(readState(s));
         reconcile(state, meta, now());
-        s.setItem(KEY, JSON.stringify(state));
+        const raw = JSON.stringify(state);
+        s.setItem(KEY, raw);
+        lastRaw = raw;
         s.setItem(META_KEY, JSON.stringify(meta));
       } catch {
         // Úložiště nedostupné (soukromé okno, plná kvóta) – deník funguje jen do zavření stránky.
+      }
+    },
+    reload() {
+      try {
+        const raw = storage()?.getItem(KEY);
+        if (!raw || raw === lastRaw) return undefined;
+        const state = parseState(JSON.parse(raw));
+        lastRaw = raw;
+        return state;
+      } catch {
+        return undefined;
       }
     },
   };
@@ -375,4 +408,51 @@ export function looksLikeNewIllness(state: DiaryState, childId: string, now: num
   if (!current) return false;
   const last = illnessEntries(state, current.id).at(-1);
   return last !== undefined && now - last.at > NEW_ILLNESS_AFTER_DAYS * DAY_MS;
+}
+
+// --- Spojování dvou deníků --------------------------------------------------
+
+/**
+ * Doplní do stavu, co je v záloze a ve stavu chybí; co už tu je, se nemění. Pro obnovení ve
+ * sdíleném deníku, kde by nahrazení celého stavu smazalo záznamy celé rodině.
+ * Vrací počet doplněných řádků.
+ */
+export function mergeBackup(state: DiaryState, backup: DiaryState): number {
+  const known = new Set(state.entries.map((e) => e.id));
+  const entries = backup.entries.filter((e) => !known.has(e.id));
+  const withEntries = new Set(entries.map((e) => e.illnessId));
+  const childIds = new Set(state.children.map((c) => c.id));
+  const newChildren = backup.children.filter((c) => !childIds.has(c.id));
+  const newChildIds = new Set(newChildren.map((c) => c.id));
+  const illnessIds = new Set(state.illnesses.map((i) => i.id));
+  // Prázdný deník se přidá jen novému dítěti, aby při obnovení nepřibývaly prázdné.
+  const illnesses = backup.illnesses.filter(
+    (i) => !illnessIds.has(i.id) && (withEntries.has(i.id) || newChildIds.has(i.childId)),
+  );
+  state.children.push(...newChildren);
+  state.illnesses.push(...illnesses);
+  state.entries.push(...entries);
+  state.activeChildId ??= state.children[0]?.id;
+  return entries.length;
+}
+
+const sameName = (a: string, b: string): boolean =>
+  a.trim().toLocaleLowerCase('cs') === b.trim().toLocaleLowerCase('cs');
+
+/**
+ * Děti založené zvlášť na dvou telefonech spojí podle jména: deníky místního dítěte přejdou
+ * pod sdílené. Dvě stejná děti by rozdělila dávky a výpočet další dávky by je neviděl všechny.
+ */
+export function adoptSharedChildren(state: DiaryState, shared: Child[]): void {
+  const sharedIds = new Set(shared.map((c) => c.id));
+  for (const local of [...state.children]) {
+    if (sharedIds.has(local.id)) continue;
+    const match = shared.find((c) => sameName(c.name, local.name));
+    if (!match) continue;
+    const used = new Set(state.entries.map((e) => e.illnessId));
+    state.illnesses = state.illnesses.filter((i) => i.childId !== local.id || used.has(i.id));
+    for (const i of state.illnesses) if (i.childId === local.id) i.childId = match.id;
+    state.children = state.children.filter((c) => c.id !== local.id);
+    if (state.activeChildId === local.id) state.activeChildId = match.id;
+  }
 }

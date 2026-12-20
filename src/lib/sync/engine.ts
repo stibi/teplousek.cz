@@ -1,10 +1,12 @@
-import type { DiaryState } from '../diary/store.ts';
+import { adoptSharedChildren, emptyState, type Child, type DiaryState } from '../diary/store.ts';
 import {
   applyRemote,
   compareVersions,
+  emptyMeta,
   keyOf,
   pending,
   reconcile,
+  recordsOf,
   versionOf,
   type SyncMeta,
   type SyncRecord,
@@ -61,6 +63,47 @@ export async function syncOnce(provider: SyncProvider, local: LocalReplica, now:
   meta.lastSyncAt = now();
   local.write(state, meta);
   return { received, sent: outgoing.length };
+}
+
+/** První odeslání do nově založeného sdíleného deníku; dřív smazané záznamy tam nemají co dělat. */
+export async function publishTo(provider: SyncProvider, local: LocalReplica, now: () => number): Promise<SyncResult> {
+  const { state, meta } = local.read();
+  reconcile(state, meta, now());
+  for (const [key, known] of Object.entries(meta.records)) if (known.deleted) delete meta.records[key];
+  meta.remote = {};
+  local.write(state, meta);
+  return syncOnce(provider, local, now);
+}
+
+/** Připojení, které data zařízení nahradí sdíleným deníkem. Dokud se nestáhne, nic nemaže. */
+export async function joinReplacing(provider: SyncProvider, local: LocalReplica, now: () => number): Promise<void> {
+  const remote = await provider.pull();
+  const state = emptyState();
+  const meta = emptyMeta();
+  applyRemote(state, meta, remote, now());
+  meta.lastSyncAt = now();
+  local.write(state, meta);
+}
+
+/** Připojení, které data zařízení přidá ke sdílenému deníku; stejně pojmenované děti spojí. */
+export async function joinMerging(
+  provider: SyncProvider,
+  local: LocalReplica,
+  now: () => number,
+): Promise<SyncResult> {
+  const remote = await provider.pull();
+  const { state, meta } = local.read();
+  reconcile(state, meta, now());
+  // Smazání se vztahovala k datům tohoto zařízení, ne ke sdílenému deníku.
+  for (const [key, known] of Object.entries(meta.records)) if (known.deleted) delete meta.records[key];
+  const shared = remote.flatMap((r) => (r.kind === 'child' && !r.deleted && r.data ? [r.data as Child] : []));
+  adoptSharedChildren(state, shared);
+  const live = recordsOf(state);
+  for (const key of Object.keys(meta.records)) if (!live.has(key)) delete meta.records[key];
+  reconcile(state, meta, now());
+  applyRemote(state, meta, remote, now());
+  local.write(state, meta);
+  return syncOnce(provider, local, now);
 }
 
 /** Poskytovatel v paměti – pro testy a vývoj. Zápis přepisuje bez podmínky, stejně jako tabulka. */
