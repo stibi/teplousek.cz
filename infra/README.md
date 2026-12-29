@@ -92,7 +92,9 @@ zapisuje, upraví i ji.
 
 Události: `page` (zobrazení stránky), `consent_shown` a `consent_accepted` (kolik lidí vidí
 upozornění o zkušebním provozu a kolik ho potvrdí), `locked` (zamčená stránka v režimu
-`private`). Po potvrzení upozornění přijde první stránka bez odkazující domény (stránka
+`private`). Upozornění a zamčenou stránku brána počítá jen u adres, které mohou být stránkou
+webu (končí lomítkem): skenery zranitelností zkoušející `/wp-login.php`, `/.env` apod. dostanou
+upozornění také, ale do počtů se nedostanou. Po potvrzení upozornění přijde první stránka bez odkazující domény (stránka
 upozornění posílá `no-referrer`), zdroj návštěvy je proto vidět u `consent_shown`.
 
 Co lidé na webu dělají, hlásí stránka sama: `track()` ze `src/lib/telemetry/track.ts` pošle

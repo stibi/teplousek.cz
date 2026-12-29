@@ -55,6 +55,14 @@ export function sourceOf(referer: string | null): string {
   }
 }
 
+/**
+ * Adresa, která může být stránkou webu: všechny stránky končí lomítkem (trailingSlash).
+ * Skenery zranitelností zkoušejí /wp-login.php, /.env, /config.json apod.; ty nepočítáme.
+ */
+export function isPagePath(pathname: string): boolean {
+  return /^\/(?:[a-z0-9-]+\/)*$/.test(pathname);
+}
+
 /** Předběžné načtení prohlížečem (prefetch, prerender) není návštěva. */
 function isPrefetch(request: Request): boolean {
   const purpose = request.headers.get('Sec-Purpose') ?? request.headers.get('Purpose') ?? '';
@@ -73,6 +81,11 @@ export function record(
 ): void {
   if (!stats) return;
   try {
+    if (event === 'consent_shown' || event === 'locked') {
+      // Upozornění a zamčenou stránku počítáme jen u adres, které mohou být stránkou webu.
+      if (request.method !== 'GET' || isPrefetch(request)) return;
+      if (!isPagePath(new URL(request.url).pathname)) return;
+    }
     if (event === 'page') {
       if (request.method !== 'GET' || isPrefetch(request)) return;
       if (!(response.headers.get('Content-Type') ?? '').startsWith('text/html')) return;
