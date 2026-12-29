@@ -105,6 +105,11 @@ chyby JavaScriptu hlásí `reportErrors()` z `src/layouts/Base.astro`: jen druh 
 a řádek, ne text chyby. Na vývojovém serveru (`pnpm dev`) se nic neposílá. Novou událost
 přidejte do `events.ts` a popište ji na `/soukromi/`.
 
+Krátký přehled pro telefon (nadpis a pár řádků, bez robotů a pokusů skenerů) vypíše
+`pnpm stats:report [dní]` (`scripts/stats-report.ts`); stejné proměnné jako níže. Na vývojové
+VM ho každé ráno v 7:30 posílá na iPhone uživatelský systemd timer `teplousek-daily-report`
+(mimo repozitář, `~/.local/bin/teplousek-daily-report`).
+
 Čísla vypíše `pnpm stats [dní]` (`scripts/stats.sh`). Potřebuje `CLOUDFLARE_ACCOUNT_ID`
 a token jen pro čtení `CLOUDFLARE_STATS_TOKEN`: My Profile → API Tokens → Custom token
 „teplousek.cz stats“, Account → **Account Analytics → Read**, jen tento účet. Ten token
