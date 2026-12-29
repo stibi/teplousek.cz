@@ -15,6 +15,7 @@
     "postinstall": "node scripts/no-avx2-workaround.mjs",
     "docs:revize": "node scripts/gen-review.ts",
     "stats": "scripts/stats.sh",
+    "stats:report": "node scripts/stats-report.ts",
     "ci": "vitest run && astro check && svelte-check --tsconfig ./tsconfig.json && astro build && wrangler deploy --dry-run",
     "test:e2e": "astro build && playwright test"
   },
