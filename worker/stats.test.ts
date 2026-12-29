@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONSENT_COOKIE, CONSENT_VERSION, handle, type Env } from './gate.ts';
-import { deviceOf, sourceOf, type StatsDataset } from './stats.ts';
+import { deviceOf, isPagePath, sourceOf, type StatsDataset } from './stats.ts';
 
 type Point = Parameters<StatsDataset['writeDataPoint']>[0];
 
@@ -141,6 +141,47 @@ describe('události ze stránky', () => {
     const { env } = setup('public');
     const res = await handle(post(valid), env);
     expect(await res.text()).toBe('');
+  });
+});
+
+describe('upozornění a skenery', () => {
+  it('upozornění počítá jen u adres stránek, ne u pokusů skenerů', async () => {
+    const { env, points } = setup('testing');
+    for (const path of ['/wp-login.php', '/.env', '/.git/config', '/config.json', '/xmlrpc.php', '/denik']) {
+      await handle(get(path), env);
+    }
+    expect(points).toEqual([]);
+    await handle(get('/'), env);
+    await handle(get('/denik/?lek=paralen-sus'), env);
+    await handle(get('/davkovani/prehled/'), env);
+    expect(points.map((p) => p.blobs!.slice(0, 2))).toEqual([
+      ['consent_shown', '/'],
+      ['consent_shown', '/denik/'],
+      ['consent_shown', '/davkovani/prehled/'],
+    ]);
+  });
+
+  it('skenerům upozornění dál ukazuje, jen ho nepočítá', async () => {
+    const { env, points } = setup('testing');
+    const res = await handle(get('/wp-login.php'), env);
+    expect(await res.text()).toContain('zkušebním provozu');
+    expect(points).toEqual([]);
+  });
+
+  it('zamčenou stránku počítá stejně jen u adres stránek', async () => {
+    const { env, points } = setup('private');
+    await handle(get('/.env'), env);
+    await handle(get('/denik/'), env);
+    expect(points.map((p) => p.blobs!.slice(0, 2))).toEqual([['locked', '/denik/']]);
+  });
+
+  it('isPagePath pozná stránky webu', () => {
+    expect(isPagePath('/')).toBe(true);
+    expect(isPagePath('/davkovani/prehled/')).toBe(true);
+    expect(isPagePath('/wp-login.php')).toBe(false);
+    expect(isPagePath('/.git/config')).toBe(false);
+    expect(isPagePath('/denik')).toBe(false);
+    expect(isPagePath('//')).toBe(false);
   });
 });
 
